@@ -1,0 +1,4 @@
+# Unity hides folders whose names end in "~", so samples and docs live in Samples~ and Documentation~.
+# A common global ignore rule for editor backups ("*~") would leave them out of Git; keep them.
+!Samples~/
+!Documentation~/

@@ -1,0 +1,32 @@
+{
+  "name": "@danboru/react",
+  "version": "0.1.0",
+  "description": "React hooks for the Danboru web SDK: useKnob, useDanboru, useEnvironment. ES module, no dependencies of its own.",
+  "type": "module",
+  "license": "Apache-2.0",
+  "author": "Fujimi Games",
+  "repository": { "type": "git", "url": "git+https://github.com/Fujimi-Games/danboru.git", "directory": "react" },
+  "homepage": "https://github.com/Fujimi-Games/danboru/tree/main/react#readme",
+  "bugs": { "url": "https://github.com/Fujimi-Games/danboru/issues" },
+  "main": "src/index.js",
+  "module": "src/index.js",
+  "types": "src/index.d.ts",
+  "exports": {
+    ".": { "types": "./src/index.d.ts", "default": "./src/index.js" },
+    "./package.json": "./package.json"
+  },
+  "files": ["src", "README.md", "LICENSE"],
+  "sideEffects": false,
+  "peerDependencies": {
+    "@danboru/web-sdk": ">=0.4.0 <1.0.0",
+    "react": ">=18"
+  },
+  "devDependencies": {
+    "@danboru/web-sdk": "file:../web",
+    "react": "18.3.1",
+    "react-test-renderer": "18.3.1"
+  },
+  "scripts": { "test": "node --test", "pack:check": "npm pack --dry-run" },
+  "engines": { "node": ">=20" },
+  "keywords": ["danboru", "react", "remote-config", "feature-flags", "live-ops"]
+}

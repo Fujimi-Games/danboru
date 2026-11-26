@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Danboru SDK: vanilla example</title>
+  <style>
+    :root { color-scheme: light dark; font-family: system-ui, sans-serif; line-height: 1.5; }
+    body { max-width: 44rem; margin: 1rem auto; padding: 0 1rem; }
+    body[data-theme="dark"] { background: #1a1a1f; color: #eee; }
+    .game, .operator { border: 1px solid currentColor; padding: 1rem; margin: 1rem 0; }
+    button, select { font: inherit; padding: .5rem 1rem; }
+    .row { margin: .75rem 0; display: grid; gap: .25rem; }
+    pre { white-space: pre-wrap; background: rgba(128,128,128,.15); padding: .5rem; min-height: 4rem; }
+    .banner { border: 2px solid currentColor; padding: 1rem; margin: 1rem 0; }
+    .banner button { margin-right: .5rem; }
+    .mock { font-size: .85rem; opacity: .8; }
+  </style>
+</head>
+<body>
+  <h1>Vanilla example</h1>
+  <p class="mock">Mock data: a fake server stands in for Danboru, which has no backend yet. No build tool is used.</p>
+
+  <div class="banner" id="banner" role="region" aria-label="Privacy choices" hidden>
+    <p>We would like to measure how the game is used. Nothing is sent or stored until you choose.</p>
+    <button id="accept">Accept analytics</button><button id="reject">Reject analytics</button>
+  </div>
+
+  <section class="game" aria-label="The game">
+    <p>Score: <strong id="score">0</strong></p>
+    <button id="click">Click</button> <button id="bonus" hidden>Bonus</button>
+  </section>
+
+  <section class="operator" aria-label="Simulated operator">
+    <h2>Simulated operator</h2>
+    <p class="mock">This plays the web tool: each control comes from the limits the game declared in manifest.js. Changing one schedules a value on the mock server and the game refreshes.</p>
+    <div id="operator"></div>
+    <button id="reset">End all events</button>
+  </section>
+  <pre id="log" aria-live="polite"></pre>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

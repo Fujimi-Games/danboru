@@ -1,0 +1,4 @@
+:root { font-family: system-ui, sans-serif; line-height: 1.5; color-scheme: light dark; }
+main { max-width: 40rem; margin: 1rem auto; padding: 0 1rem; }
+button { font: inherit; padding: .5rem 1rem; margin: .25rem .25rem .25rem 0; }
+.banner, .operator { border: 2px solid currentColor; padding: 1rem; margin: 1rem 0; }

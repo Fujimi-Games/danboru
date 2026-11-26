@@ -1,0 +1,56 @@
+{
+  "name": "@danboru/mcp",
+  "version": "0.1.0",
+  "description": "Danboru MCP server: lets a coding agent read the docs, check and publish a game's manifest, one environment per server.",
+  "type": "module",
+  "license": "Apache-2.0",
+  "author": "Fujimi Games",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Fujimi-Games/danboru.git",
+    "directory": "mcp"
+  },
+  "homepage": "https://github.com/Fujimi-Games/danboru/tree/main/mcp#readme",
+  "bugs": {
+    "url": "https://github.com/Fujimi-Games/danboru/issues"
+  },
+  "bin": {
+    "danboru-mcp": "bin/danboru-mcp.mjs"
+  },
+  "main": "src/server.js",
+  "exports": {
+    ".": "./src/server.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "src",
+    "bin",
+    "docs",
+    "README.md",
+    "LICENSE"
+  ],
+  "dependencies": {
+    "@danboru/web-sdk": "^0.5.0",
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "zod": "^3.25.0",
+    "zod-to-json-schema": "^3.25.2"
+  },
+  "scripts": {
+    "test": "node --test",
+    "prepack": "node scripts/copy-docs.mjs",
+    "pack:check": "npm pack --dry-run"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "keywords": [
+    "danboru",
+    "mcp",
+    "model-context-protocol",
+    "live-ops",
+    "game-analytics"
+  ],
+  "devDependencies": {
+    "@supabase/supabase-js": "^2.57.4"
+  }
+}

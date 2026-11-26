@@ -1,0 +1,25 @@
+{
+  "name": "danboru-example-vite-react",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "validate": "danboru validate src/danboru/manifest.mjs --strict",
+    "types": "danboru types src/danboru/manifest.mjs -o src/danboru/danboru.d.ts",
+    "dev": "npm run types && vite",
+    "build": "npm run validate && npm run types && tsc --noEmit && vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@danboru/web-sdk": "file:../../web",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "^18.3.12",
+    "@types/react-dom": "^18.3.1",
+    "@vitejs/plugin-react": "^4.3.4",
+    "typescript": "^5.6.3",
+    "vite": "^5.4.11"
+  }
+}

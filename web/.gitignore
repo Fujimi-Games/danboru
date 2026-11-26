@@ -1,0 +1,3 @@
+typecheck/generated.d.ts
+node_modules/
+*.tgz

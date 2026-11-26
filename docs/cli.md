@@ -1,0 +1,120 @@
+# CLI reference: `danboru`
+
+The developer tool. It runs on your machine or in CI, never in a game build. Node 20 or later, no dependencies. Installed with the package as the `danboru` binary; from a checkout, run `node danboru/web/bin/danboru.mjs`.
+
+```bash
+danboru --help
+danboru --version
+```
+
+A **manifest** is a `.json` file, or an `.mjs` / `.js` ES module whose default export (or a named export `manifest`) is the manifest object. A default export may be a function (sync or async) returning it. Keys that start with `_` (for example `_comment`) are ignored.
+
+Exit codes: `0` ok, `1` problems found or the request was rejected, `2` usage error (bad arguments, missing file), `3` endpoint unreachable.
+
+## validate
+
+```bash
+danboru validate manifest.mjs
+danboru validate manifest.json --strict
+danboru validate manifest.json --json
+```
+
+Checks every definition: types, constraints, allowed values, schema keywords, rules, references, features, builds, scope, safety policy. Prints `error:` lines (they block publishing, exit 1) and `warning:` lines. `--strict` makes warnings fail too. `--json` prints `{ file, ok, problems, warnings }`.
+
+```
+error:   configs[0] (points): default is above the maximum 100
+warning: configs[2] (layout): behaviour is missing (what this key changes in the game; required for verified status)
+manifest.mjs: INVALID (1 error, 1 warning)
+```
+
+## hash
+
+```bash
+danboru hash manifest.mjs
+danboru hash manifest.mjs --canonical
+```
+
+Prints the idempotency hash `register()` uses (`sha256:` plus 64 hex digits of the canonical JSON of the normalised manifest). `--canonical` prints the canonical JSON itself. Key order, spacing and `_comment` fields do not change it.
+
+## diff
+
+```bash
+danboru diff published/manifest.json manifest.mjs
+danboru diff published/manifest.json manifest.mjs --fail-on-breaking
+danboru diff old.json new.json --json
+```
+
+Lists **BREAKING** and **NON-BREAKING** changes: a knob removed, a type changed, a range narrowed, allowed values removed, a rule added, a build window shrunk, a knob hidden from the client are breaking. Safety-policy changes are listed as non-breaking with a `[safety policy]` tag so a reviewer notices them. The full table is in [declaring-knobs](declaring-knobs.md). Exit code is 0 unless `--fail-on-breaking` is given and a breaking change exists.
+
+## types
+
+```bash
+danboru types manifest.mjs -o danboru.d.ts
+danboru types manifest.mjs --module ./vendor/danboru.js
+```
+
+Writes a TypeScript declaration file that augments the SDK module, so `get("points", 10)` is checked and autocompletes. Refuses an invalid manifest. Without `-o` it prints to stdout. `--module` is the module specifier to augment (default `@danboru/web-sdk`; use a relative path if you copied the source into your project). Include the file in your `tsconfig`.
+
+```ts
+// danboru.d.ts (generated)
+declare module "@danboru/web-sdk" {
+  interface ConfigKeys {
+    points: number;                         // from data_type and constraints
+    layout: "layout_a" | "layout_b";        // from allowed_values
+    featured: string[];                     // from ref_kind on a json list
+  }
+  interface KnobGroups { feature_x: { feature_x_on: boolean; feature_x_cap: number } }
+  interface ScopeAxes { axis_a: number }
+}
+```
+
+A declared key must then be read with its declared type; keys not in the manifest still use the untyped overloads. Each generated entry carries the knob's `behaviour`, default, range and `since_build` as a doc comment.
+
+## publish
+
+```bash
+export GJ_APP_KEY=app_xxxxxxxx GJ_ENDPOINT=https://api.example.invalid GJ_API_KEY=public-api-key
+danboru publish manifest.mjs --dry-run
+danboru publish manifest.mjs --env staging
+danboru publish manifest.mjs --app-key app_xxxxxxxx --endpoint https://api.example.invalid --api-key public-api-key
+```
+
+| Option | Meaning |
+|---|---|
+| `--app-key <key>` | The public app key; or `GJ_APP_KEY`. |
+| `--endpoint <url>` | The API address of the Metaru server; or `GJ_ENDPOINT`. |
+| `--api-key <key>` | The server's public API key, the same one the game uses; or `GJ_API_KEY`. |
+| `--env <name>` | `development`, `staging` or `production`: stop unless the app key belongs to it. The key decides the environment. |
+| `--dry-run` | Check the manifest and read the resource images; send nothing. |
+| `--json` | Machine-readable output. |
+
+The secret comes **only** from the `GJ_APP_SECRET` environment variable. `--secret` is refused. It publishes app details, knobs (with Locations, Layouts and shops) and resources with their images, one step after another, and stops at the first refusal; other sections are listed as skipped. An unreachable endpoint exits with code 3. Details and CI example: [publishing](publishing.md); what to declare: [declaring-your-game](declaring-your-game.md).
+
+## init
+
+```bash
+danboru init
+danboru init my-game --json
+danboru init --force
+```
+
+Writes `manifest.mjs` (commented examples: a number, a feature master switch, a labelled picker, a risky knob with review and a duration limit) into the directory, or `manifest.json` with `--json` (comments are `_comment` fields, which the tools ignore). Refuses to overwrite without `--force`. The generated file passes `validate` with no warnings; replace the placeholders with your own.
+
+## Using the tools from code
+
+```js
+// doctest
+import { diffManifests, generateTypes, normalizeManifest, canonicalJson } from "@danboru/web-sdk/tools";
+import { hashManifest } from "@danboru/web-sdk";
+
+const oldM = { configs: [{ key: "points", behaviour: "b", data_type: "number", default: 10, constraints: { min: 1, max: 100 } }] };
+const newM = { configs: [{ key: "points", behaviour: "b", data_type: "number", default: 10, constraints: { min: 1, max: 50 } }] };
+
+const d = diffManifests(oldM, newM);
+assert.equal(d.breaking.length, 1);
+assert.match(d.breaking[0].message, /maximum lowered from 100 to 50/);
+
+assert.match(generateTypes(newM), /points: number;/);
+assert.equal(canonicalJson(normalizeManifest(newM)).startsWith('{"configs":[{'), true);
+assert.match(await hashManifest(newM), /^sha256:[0-9a-f]{64}$/);
+```

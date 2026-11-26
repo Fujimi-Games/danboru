@@ -1,0 +1,76 @@
+# Changelog
+
+Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follow [Semantic Versioning](https://semver.org/); before 1.0.0 a minor version may break. This file covers the web SDK (`@danboru/web-sdk`). The Unity package keeps its own changelog in `unity/com.fujimi.danboru/CHANGELOG.md`.
+
+## [0.5.0] - 2026-11-26
+
+Locations, Layouts and parameters: your game declares where items show (Locations), what shape they have (Layouts) and the parameters of structured settings; operators fill them in on the console; your game draws.
+
+### Added
+- Manifest: `schema: "$layout"` with `layout: { params }`, and `schema: "$location"` with `location: { max_items, context?, layouts? }`. A `json` knob may declare `params`. Parameter types: text, long_text, html, number, boolean, choice, image, action (with its own `actions`), list (one level). `validateManifest` checks the declarations as the server does, and the game's default against its own parameters (an image default must be an image uploaded for the game, which only the server can check).
+- `getLocation(key, context?)` returns `{ item_id, name, layout, fields, frequency_cap?, expires_at? }`, best first, with device frequency caps applied before the `max_items` cut and each item hidden after its own end.
+- Image values gain a `url`, in Location items and in values of configs with `params` (at any depth; other json values are untouched), built from the new `init()` option `assetBaseUrl` or, by default, the endpoint. `fetchTransport` exposes its `endpoint`.
+- `markOverlayShown`, `trackOverlayClick`, `trackOverlayDismiss` and the system events `$overlay_impression`, `$overlay_click`, `$overlay_dismiss` (with `location_key` and `item_id`).
+- `postgrestRoutes` passes the identity's `context` to `resolve_config`.
+- Shops: manifest `schema: "$shop"` with `shop: { blocks?, max_pages? }` and the parameter type `product` (a SKU in a default; delivered as `{ sku, product_type }`), checked as the server checks them. `getShop(shopKey)` returns the published layout (pages, regions, menus, sections, blocks with their fields; image fields gain `url`) or `null`; it sends the player's identity (sections and blocks can follow Live Ops events), keeps answers per player and returns the last one offline. `postgrestRoutes` sends it to `resolve_shop` as a POST (answered in full each time); `mockTransport` gains `setShop`.
+- Resources: the manifest's `resources` (`key`, `display_name`, `description?`, `stackable`, `max_quantity?`, `image` as a file path) are checked as the server checks them. Products are made by the studio in the console; a `products` section now gives a warning and is not published.
+- A `product` field now arrives with what the game draws: `purchase`, `period`, `display_name`, `description`, `image` and `contents` (each resource with its name, quantity and image, whose `url` the SDK adds).
+- `danboru publish` calls the real backend: app details (`publish_app_manifest`), configs (`publish_config_definitions`), missing resource images (`resource-images`) and resources (`publish_resources`), in that order, stopping at the first refusal. New option `--api-key` (or `GJ_API_KEY`); `--env` now only checks the key's environment and accepts `development`. `publishManifest` (`src/publish.js`) is the same step as a function; the MCP tool `manifest_publish` publishes resources too.
+- Docs: `declaring-your-game.md`, one page for everything the console needs from a game.
+
+### Changed
+- `danboru publish` no longer posts the proposed `/v1/publish` route, and `--dry-run` now prints what would be published instead of a request.
+
+## [0.4.0] - 2026-11-19
+
+Environments. A game has a development, a staging and a production environment, each with its own app key and players.
+
+### Changed
+- `environment` in `init()` is now an **optional assertion**. The server derives the environment from the key. A different value is refused with `409 environment_mismatch`; the SDK reports it once through `onError` and `debug`, naming both environments, and nothing is written. Existing code that passes `staging` or `production` keeps working while it matches its key.
+
+### Added
+- `environment: "development"` is accepted.
+- `getEnvironment()` returns the environment the key belongs to, once the server has named it.
+- Every request carries `X-Client-Info: danboru-web/<version>` so the platform can show which SDK version a game runs.
+
+## [0.3.0] - 2026-11-18
+
+Renamed. The SDK is now **Danboru** and the platform it connects to is **Metaru** (formerly GameJarvis). No behaviour change.
+
+### Changed (breaking)
+- Package `@gamejarvis/web-sdk` is now `@danboru/web-sdk`; update imports, including `@danboru/web-sdk/tools`.
+- `createGameJarvis` is now `createDanboru`; the default export is `Danboru`; the type `GameJarvisClient` is now `DanboruClient`.
+- The CLI binary `gamejarvis` is now `danboru`; the entry file `src/gamejarvis.js` is now `src/danboru.js`.
+- The mock transport's event `gamejarvis:traffic` is now `danboru:traffic`.
+- The `sdk.name` sent with events and publishes is now `danboru-web` and `danboru-cli`.
+
+## [0.2.0] - 2026-11-01
+
+Status: built and tested against mocks; the Metaru backend does not exist yet.
+
+### Added
+- Manifest validation for every Config Definition field: `feature`, `feature_label`, `is_master`, `since_build`, `until_build`, `min_app_version`, `rules`, `unit_scale`, `ref_kind` (seven kinds), `review`, `max_duration`, `must_have_end`, `note`, a shape check for `guardrails`; schema keywords `x-ref`, `x-show-if`, `x-rules`, `x-step`, `x-unit`, `minItems`, `maxItems`, `uniqueItems`, `multipleOf`, `localizable`; constraints `min_length`, `min_items`, `max_items`. Messages name their location.
+- `checkValue` checks json values against `json_schema`, `rules`, list limits and (optionally) reference registries; `validateGuardrails`; `hashManifest`.
+- Runtime: `config.getKnobGroup(feature)`, `config.explain(key)`, top-level `get`, `onConfigChange`, `getKnobGroup`, `explain`.
+- The `danboru` CLI: `validate`, `hash`, `diff`, `types`, `publish` (with `--dry-run`), `init`. Manifests may be `.json` or `.mjs`.
+- Typed `get()`: `ConfigKeys`, `KnobGroups`, `ScopeAxes` generated by `danboru types`; typings for the safety policy, rules and schemas.
+- Subpath export `@danboru/web-sdk/tools` (diff, type generation, scaffolds).
+- Documentation (`danboru/docs`, 16 pages) with executed code blocks, three examples (`vanilla-html`, `vite-react`, `node-publish-ci`), GitHub Actions workflow.
+- `LICENSE` (Apache-2.0, copied from the Unity package) and `NOTICE`. Licence: Apache-2.0, copyright Fujimi Games.
+
+### Changed
+- `register()` results carry `status: "observed"`; the request body has `origin: "client_sdk"`; a production client warns once (`register_production`). The authoritative path is `danboru publish`.
+- `note`, `_comment` keys are dropped and `min_app_version` is rewritten to `since_build` before hashing, so the first register after upgrading is sent again once.
+- `ref_kind: "content"` is rejected (no registry; use `item` or `entitlement`).
+- Unknown fields, constraint names and manifest sections are warned about (they were silently accepted). A scoped knob whose axis is missing from a declared `scopeAxes` is a problem (it was a warning). Defaults are now checked against schemas, rules and list limits.
+- Validation moved to `src/manifest.js`; `validateManifest` and `checkValue` are still exported from `src/danboru.js`.
+- `engines.node` is `>=20`.
+- `SDK_VERSION` is `0.2.0`.
+
+### Not built
+Backend, publish endpoint for knobs, server `resolve`, `getVariant`, `purchase`, `entitlements.has`, aggregate counts before consent. See `docs/roadmap-and-status.md`.
+
+## [0.1.0] - 2026-10-31
+
+### Added
+- Analytics events, sessions, crash capture, offline queue with retry, Remote Config reads with ETag, exposure logging, bundles, MOTD with frequency cap, placements, consent gate with purposes and GPC, identity link hook, `mockTransport` and `fetchTransport`, manifest validation (first version), tests.

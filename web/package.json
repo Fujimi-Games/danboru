@@ -1,0 +1,64 @@
+{
+  "name": "@danboru/web-sdk",
+  "version": "0.5.0",
+  "description": "Danboru JavaScript SDK: Remote Config knobs, analytics, consent and a developer publish CLI. ES module, zero dependencies.",
+  "type": "module",
+  "license": "Apache-2.0",
+  "author": "Fujimi Games",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Fujimi-Games/danboru.git",
+    "directory": "web"
+  },
+  "homepage": "https://github.com/Fujimi-Games/danboru/tree/main/web#readme",
+  "bugs": {
+    "url": "https://github.com/Fujimi-Games/danboru/issues"
+  },
+  "main": "src/danboru.js",
+  "module": "src/danboru.js",
+  "types": "src/danboru.d.ts",
+  "exports": {
+    ".": {
+      "types": "./src/danboru.d.ts",
+      "default": "./src/danboru.js"
+    },
+    "./tools": {
+      "types": "./src/tools.d.ts",
+      "default": "./src/tools.js"
+    },
+    "./src/*": "./src/*",
+    "./package.json": "./package.json"
+  },
+  "bin": {
+    "danboru": "bin/danboru.mjs"
+  },
+  "files": [
+    "src",
+    "bin",
+    "README.md",
+    "LICENSE",
+    "NOTICE"
+  ],
+  "sideEffects": false,
+  "keywords": [
+    "danboru",
+    "live-ops",
+    "remote-config",
+    "feature-flags",
+    "game-analytics",
+    "consent",
+    "gdpr",
+    "ab-testing",
+    "web-game"
+  ],
+  "scripts": {
+    "test": "node --test",
+    "test:docs": "node --test test/docs.test.js",
+    "check:types": "node bin/danboru.mjs types fixtures/manifest_a.json -o typecheck/generated.d.ts && npx --yes -p typescript@5.6.3 tsc -p typecheck/tsconfig.json && npx --yes -p typescript@5.6.3 tsc -p typecheck/tsconfig.untyped.json",
+    "size": "node scripts/size.mjs",
+    "pack:check": "npm pack --dry-run"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

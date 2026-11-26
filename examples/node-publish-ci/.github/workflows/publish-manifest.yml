@@ -1,0 +1,43 @@
+# Copy this file to .github/workflows/ of the repository that holds your game's manifest.
+# It never runs from this example folder. Variables: GJ_APP_KEY, GJ_ENDPOINT and GJ_API_KEY (repository variables, public);
+# secret: GJ_APP_SECRET (repository or environment secret). The secret is passed as an environment variable only.
+name: Metaru manifest
+
+on:
+  pull_request:
+    paths: [manifest.mjs, published/manifest.json]
+  push:
+    branches: [main]
+    paths: [manifest.mjs]
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci
+      - run: npm run validate          # errors and warnings fail the job
+      - run: npm run diff              # a breaking change fails the job; update published/manifest.json in the same PR to accept it
+      - run: npm run publish:dry
+        env:
+          GJ_ENDPOINT: ${{ vars.GJ_ENDPOINT }}
+
+  publish:
+    needs: check
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: staging               # a protected environment can require a reviewer
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci
+      - run: npm run publish:staging
+        env:
+          GJ_APP_KEY: ${{ vars.GJ_APP_KEY }}
+          GJ_ENDPOINT: ${{ vars.GJ_ENDPOINT }}
+          GJ_API_KEY: ${{ vars.GJ_API_KEY }}
+          GJ_APP_SECRET: ${{ secrets.GJ_APP_SECRET }}
+      # After a successful publish, commit published/manifest.json (the manifest as published) so the next diff has a baseline.

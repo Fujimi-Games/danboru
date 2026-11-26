@@ -1,0 +1,42 @@
+{
+  "_comment": "Fixture A (placeholder vocabulary, not a real game). Exercises every Config Definition field.",
+  "scopeAxes": [{ "key": "axis_a", "display_name": "Axis A", "ordered": true, "min": 1, "max": 200 }],
+  "items": [{ "key": "item_a", "display_name": "Item A" }, { "key": "item_b", "display_name": "Item B" }, { "key": "item_c", "display_name": "Item C" }],
+  "resources": [
+    { "key": "resource_a", "display_name": "Resource A", "description": "Fixture: a quantity (stackable)", "stackable": true, "max_quantity": 1000000, "image": "images/resource_a.png" },
+    { "key": "resource_b", "display_name": "Resource B", "description": "Fixture: owned or not", "stackable": false, "image": "images/resource_b.png" }],
+  "placements": [{ "key": "slot_a", "display_name": "Slot A" }],
+  "actionKeys": [{ "key": "open_panel_a", "display_name": "Open panel A" }],
+  "configs": [
+    { "key": "points", "display_name": "Points", "behaviour": "How many placeholder points one action grants.", "data_type": "number", "default": 10,
+      "constraints": { "min": 1, "max": 100, "step": 1, "integer_only": true }, "unit": "points", "since_build": "1.0.0" },
+    { "key": "wait", "display_name": "Wait", "behaviour": "Seconds the placeholder timer waits.", "data_type": "number", "default": 120,
+      "constraints": { "min": 60, "max": 3600, "step": 60 }, "unit": "seconds", "unit_scale": { "factor": 0.0166667, "unit": "minutes", "decimals": 0 } },
+    { "key": "feature_x_on", "display_name": "Feature X", "behaviour": "Turns the placeholder feature on.", "data_type": "boolean", "default": false,
+      "feature": "feature_x", "feature_label": "Feature X", "is_master": true, "since_build": "1.4.0" },
+    { "key": "feature_x_cap", "display_name": "Feature X cap", "behaviour": "Highest placeholder level in the feature.", "data_type": "number", "default": 10,
+      "constraints": { "min": 1, "max": 50, "integer_only": true }, "feature": "feature_x", "since_build": "1.4.0", "until_build": "9.0.0" },
+    { "key": "layout", "display_name": "Layout", "behaviour": "Which placeholder layout the panel uses.", "data_type": "string", "default": "layout_a",
+      "allowed_values": [{ "value": "layout_a", "label": "Layout A", "effect": "Keeps the base layout." }, { "value": "layout_b", "label": "Layout B", "effect": "Moves the panel aside." }] },
+    { "key": "difficulty", "display_name": "Difficulty", "behaviour": "Multiplier on placeholder strength.", "data_type": "number", "default": 1,
+      "constraints": { "min": 0.5, "max": 2, "step": 0.05 }, "scope": { "kind": "range", "axis": "axis_a" } },
+    { "key": "featured", "display_name": "Featured", "behaviour": "Which items the placeholder shelf highlights.", "data_type": "json", "default": ["item_a"],
+      "ref_kind": "item", "constraints": { "min_items": 1, "max_items": 3 } },
+    { "key": "table", "display_name": "Table", "behaviour": "Weighted placeholder table.", "data_type": "json", "client_visible": false,
+      "default": { "mode": "plain", "entries": [{ "ref": "item_a", "weight": 70 }, { "ref": "item_b", "weight": 30 }], "low": 1, "high": 5 },
+      "rules": [{ "rule": "compare", "left": "low", "op": "lte", "right": "high" }],
+      "json_schema": { "type": "object", "required": ["mode", "entries"],
+        "x-rules": [{ "rule": "sum_equals", "over": "entries", "field": "weight", "equals": 100 }, { "rule": "unique", "over": "entries", "field": "ref" }],
+        "properties": {
+          "mode": { "type": "string", "title": "Mode", "enum": ["plain", "bonus"] },
+          "bonus_ref": { "type": "string", "title": "Bonus", "x-ref": "item", "x-show-if": { "field": "mode", "equals": "bonus" } },
+          "entries": { "type": "array", "title": "Entries", "minItems": 1, "maxItems": 5, "items": { "type": "object", "required": ["ref", "weight"], "properties": {
+            "ref": { "type": "string", "x-ref": "item" }, "weight": { "type": "number", "minimum": 0, "maximum": 100, "x-step": 5 } } } },
+          "low": { "type": "integer", "minimum": 1, "maximum": 10 }, "high": { "type": "integer", "minimum": 1, "maximum": 10 } } } },
+    { "key": "payout_multiplier", "display_name": "Payout multiplier", "behaviour": "Multiplier on placeholder payouts.", "data_type": "number", "default": 100,
+      "constraints": { "min": 50, "max": 200, "step": 10, "integer_only": true },
+      "review": { "level": "sensitive", "approvers": 2, "reason_required": true, "why": "A mistake changes what every player receives." },
+      "max_duration": { "value": 3, "unit": "days" }, "must_have_end": true },
+    { "key": "home_message", "display_name": "Home message", "behaviour": "Message shown on the placeholder home surface.", "data_type": "json", "json_schema": "$motd_payload", "default": null }
+  ]
+}

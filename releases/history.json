@@ -1,0 +1,4 @@
+{
+  "_comment": "One entry per PUBLISHED release, appended by the release process when a package is actually published. Nothing has been published yet, so this is empty. Fields: sdk_name, version, released_at, kind, changelog_url, migration_url (major only), security, deprecated_at.",
+  "releases": []
+}

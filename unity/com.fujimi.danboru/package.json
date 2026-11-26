@@ -1,0 +1,20 @@
+{
+  "name": "com.fujimi.danboru",
+  "displayName": "Danboru SDK",
+  "version": "0.5.1",
+  "unity": "2021.3",
+  "description": "Live ops for your game from Metaru: consent, analytics events with an offline queue, remote settings, Locations (messages and banners), shops and live events; plus optional player accounts (guest play, provider sign-in, merge, profile). No game vocabulary inside: everything comes from your manifest.",
+  "keywords": ["danboru", "live-ops", "analytics", "remote-config", "consent", "account"],
+  "license": "Apache-2.0",
+  "author": { "name": "Fujimi Games" },
+  "documentationUrl": "https://github.com/Fujimi-Games/danboru/tree/main/unity/com.fujimi.danboru#readme",
+  "changelogUrl": "https://github.com/Fujimi-Games/danboru/blob/main/unity/com.fujimi.danboru/CHANGELOG.md",
+  "licensesUrl": "https://github.com/Fujimi-Games/danboru/blob/main/unity/com.fujimi.danboru/LICENSE.md",
+  "samples": [
+    {
+      "displayName": "Quick Start",
+      "description": "A scene with guest sign-in, provider sign-in and linking, the return link, merge, region and age, profile and sign-out.",
+      "path": "Samples~/QuickStart"
+    }
+  ]
+}

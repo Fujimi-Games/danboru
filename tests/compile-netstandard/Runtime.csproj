@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Build check only: proves the Runtime sources compile as netstandard2.1 with C# 9 (what Unity 2021.3+ accepts). -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <LangVersion>9.0</LangVersion>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../unity/com.fujimi.danboru/Runtime/*.cs" />
+  </ItemGroup>
+</Project>

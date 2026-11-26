@@ -1,0 +1,16 @@
+{
+  "name": "danboru-example-publish-ci",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "validate": "danboru validate manifest.mjs --strict",
+    "diff": "danboru diff published/manifest.json manifest.mjs --fail-on-breaking",
+    "hash": "danboru hash manifest.mjs",
+    "publish:dry": "danboru publish manifest.mjs --env staging --app-key app_abcd2345 --dry-run",
+    "publish:staging": "danboru publish manifest.mjs --env staging"
+  },
+  "devDependencies": {
+    "@danboru/web-sdk": "file:../../web"
+  }
+}
