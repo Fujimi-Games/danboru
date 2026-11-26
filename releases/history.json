@@ -1,4 +1,37 @@
 {
-  "_comment": "One entry per PUBLISHED release, appended by the release process when a package is actually published. Nothing has been published yet, so this is empty. Fields: sdk_name, version, released_at, kind, changelog_url, migration_url (major only), security, deprecated_at.",
-  "releases": []
+  "_comment": "One entry per PUBLISHED release, appended by the release process when a package is actually published. Fields: sdk_name, version, released_at, kind, changelog_url, migration_url (major only), security, deprecated_at.",
+  "releases": [
+    {
+      "sdk_name": "danboru-web",
+      "version": "0.5.0",
+      "released_at": "2026-11-26T11:04:34.197Z",
+      "kind": "minor",
+      "security": false,
+      "changelog_url": "https://github.com/Fujimi-Games/danboru/blob/main/CHANGELOG.md"
+    },
+    {
+      "sdk_name": "danboru-react",
+      "version": "0.1.0",
+      "released_at": "2026-11-26T11:06:18.002Z",
+      "kind": "minor",
+      "security": false,
+      "changelog_url": "https://github.com/Fujimi-Games/danboru/blob/main/react/README.md"
+    },
+    {
+      "sdk_name": "danboru-mcp",
+      "version": "0.1.0",
+      "released_at": "2026-11-26T11:06:57.638Z",
+      "kind": "minor",
+      "security": false,
+      "changelog_url": "https://github.com/Fujimi-Games/danboru/blob/main/mcp/README.md"
+    },
+    {
+      "sdk_name": "danboru-unity",
+      "version": "0.5.1",
+      "released_at": "2026-11-26T10:48:43Z",
+      "kind": "minor",
+      "security": false,
+      "changelog_url": "https://github.com/Fujimi-Games/danboru/blob/main/unity/com.fujimi.danboru/CHANGELOG.md"
+    }
+  ]
 }
