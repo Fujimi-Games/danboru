@@ -2,6 +2,12 @@
 
 All notable changes to this package. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/). Before 1.0.0, a minor version may break the API.
 
+## [0.6.0] - 2026-11-26
+
+### Added
+- **Store page** in the game details asset: pitch, status, store description, features, tags, Steam, itch.io and Epic links (the website field is reused), cover, up to 5 screenshots, and a YouTube link or an MP4 file. Shared with the game's Shing page and the Fujimi site.
+- Publishing uploads the cover, screenshots and video first (only what the server does not have), then publishes the store page with the game details. Only the production app changes it.
+
 ## [0.5.1] - 2026-11-25
 
 Asked for by the first Unity game.

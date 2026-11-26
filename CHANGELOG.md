@@ -2,6 +2,14 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follow [Semantic Versioning](https://semver.org/); before 1.0.0 a minor version may break. This file covers the web SDK (`@danboru/web-sdk`). The Unity package keeps its own changelog in `unity/com.fujimi.danboru/CHANGELOG.md`.
 
+## [0.6.0] - 2026-11-26
+
+Store page: one set of store-page details per game, shared with its Shing page and the Fujimi site.
+
+### Added
+- Manifest `app.listing`: `pitch`, `status`, `description`, `features`, `tags`, `platforms`, `links` (`steam`, `itch`, `epic`, `website`), `cover`, `screenshots` (up to 5) and `video` (`{ youtube: url }` or `{ file: path }`). See `docs/declaring-your-game.md`, section 4c.
+- `publishManifest` / `danboru publish` upload the cover, screenshots and video file first (only files the server does not have), then send each as its SHA-256. Only a publish with the production app key changes the store page; other builds send the text only.
+
 ## [0.5.0] - 2026-11-26
 
 Locations, Layouts and parameters: your game declares where items show (Locations), what shape they have (Layouts) and the parameters of structured settings; operators fill them in on the console; your game draws.

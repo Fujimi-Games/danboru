@@ -1,6 +1,6 @@
 {
   "name": "@danboru/web-sdk",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "Danboru JavaScript SDK: Remote Config knobs, analytics, consent and a developer publish CLI. ES module, zero dependencies.",
   "type": "module",
   "license": "Apache-2.0",

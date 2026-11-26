@@ -58,6 +58,35 @@ namespace Fujimi.Danboru.Editor
         [Tooltip("What happens to this game's progress when a guest signs in to an account that already has progress.")]
         public MergeStrategy Merge = MergeStrategy.KeepExisting;
 
+        // ---------------------------------------------------------------- store page (Game Listing)
+        // One set of details shared by this publish, the game's Shing page and the Fujimi site. Only a publish from the
+        // production app changes it; the last change wins, whether made here or on Shing. Empty fields are not sent.
+        [Header("Store page (shared with Shing and the Fujimi site)")]
+        [Tooltip("One line for cards and headers. Up to 300 characters.")]
+        public string Pitch = "";
+        [Tooltip("Short status, for example the development stage. Up to 40 characters.")]
+        public string Status = "";
+        [TextArea(4, 12), Tooltip("Store description. Up to 8000 characters.")]
+        public string StoreDescription = "";
+        [Tooltip("Short lines, up to 10, each 1 to 160 characters.")]
+        public List<string> Features = new List<string>();
+        [Tooltip("Up to 3 category keys from the shared list (the Shing categories).")]
+        public List<string> Tags = new List<string>();
+        [Tooltip("Steam store page, https://store.steampowered.com/... Optional.")]
+        public string SteamUrl = "";
+        [Tooltip("itch.io page, https://<name>.itch.io/... Optional.")]
+        public string ItchUrl = "";
+        [Tooltip("Epic Games Store page, https://store.epicgames.com/... Optional.")]
+        public string EpicUrl = "";
+        [Tooltip("Cover, landscape 16:9. PNG, JPEG or WebP, at most 2 MB and 3840 px. Sent as the file is.")]
+        public Texture2D Cover;
+        [Tooltip("Up to 5. PNG, JPEG or WebP, at most 2 MB and 3840 px each.")]
+        public List<Texture2D> Screenshots = new List<Texture2D>();
+        [Tooltip("A YouTube link for the trailer. Optional.")]
+        public string YouTubeUrl = "";
+        [Tooltip("Or an MP4 file in the project (studios whose plan includes uploaded video). At most 200 MB. Used only when no YouTube link is set.")]
+        public UnityEngine.Object VideoFile;
+
         /// <summary>SHA-256 of the last manifest sent successfully, to show unpublished changes. Not the server's hash.</summary>
         [HideInInspector] public string LastPublishedDigest = "";
     }

@@ -143,6 +143,35 @@ The studio moderates players per game on the console's Moderation page. Two thin
   The full guide is [moderation-and-grants](moderation-and-grants.md). Read the player's restrictions and warnings with `Danboru.moderation.status()` (Unity: `ModerationStatus()`), apply the ones you declared, and show each entry's `notice`. Let players report others (`moderation.report`) and appeal decisions (`moderation.appeal`) from your game. A warning stays until the player has read it: call `moderation.acknowledgeWarning`.
 - **Grants.** The studio may give a player your declared resources, a product's contents or an avatar, as compensation. They arrive in `rewards.pending()` with `source: "grant"` (one player) or `"campaign"` (everyone or an audience) and a `note` to show; give them your own way and confirm with `rewards.claim`, exactly as backer rewards.
 
+## 4c. Store page (`app.listing`)
+
+One set of store-page details for the game, shared with its Shing page and the Fujimi site: whatever is published here shows there, and an
+edit made on Shing shows here on the next read. The last change wins. Only a publish with the **production** app key changes it; other
+builds send the text and it is ignored.
+
+```js
+// no-doctest: a fragment of the manifest (the app section only)
+app: {
+  display_name: "Example game",
+  listing: {
+    pitch: "One line for cards and headers.",            // up to 300 characters
+    status: "In development",                             // up to 40
+    description: "The store description.",                // up to 8000
+    features: ["First feature line", "Second feature line"],  // up to 10 lines, 1 to 160 characters each
+    tags: ["category_key"],                               // up to 3, from the shared category list
+    platforms: ["windows"],                               // platform keys
+    links: { steam: "https://store.steampowered.com/app/…", itch: "https://example.itch.io/game", epic: "https://store.epicgames.com/…", website: "https://example.com" },
+    cover: "images/cover.png",                            // PNG, JPEG or WebP, up to 2 MB and 3840 px
+    screenshots: ["images/shot1.png", "images/shot2.png"],  // up to 5
+    video: { youtube: "https://www.youtube.com/watch?v=…" }  // or { file: "video/trailer.mp4" }: up to 200 MB, plans with uploaded video only
+  }
+}
+```
+
+The publishing tool uploads the cover, screenshots and video file first (only files the server does not have yet), then sends each one as
+its SHA-256. A store link must be on that store's own address. A field you leave out is left as it is; send an empty value to clear it.
+In Unity the same fields are under **Store page** in the game details asset.
+
 ## 5. Events
 
 Events are what your game sends with `Danboru.track("key", properties)`. The first time Metaru receives a key it lists it as *observed*, with its properties and their types; reports, audiences and metrics can then use it. Declaring `events` in the manifest lets `danboru validate` check your keys and properties, but **`danboru publish` does not send the event list yet**: events appear in the console when they arrive. Details: [events-and-roles](events-and-roles.md).

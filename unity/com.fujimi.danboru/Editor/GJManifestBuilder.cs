@@ -23,8 +23,11 @@ namespace Fujimi.Danboru.Editor
         static readonly string[] Strategies = { "keep_existing", "keep_guest", "field_rule" };
         static readonly string[] Rules = { null, "max", "min", "sum", "latest" };
 
-        /// <summary>Builds the manifest. iconBytes is the PNG file as it is on disk, or null.</summary>
-        public static Dictionary<string, object> Build(DanboruGameDetails d, byte[] iconBytes)
+        public const int ListingImageMaxBytes = 2097152, ListingVideoMaxBytes = 209715200, ListingMaxScreenshots = 5;
+
+        /// <summary>Builds the manifest. iconBytes is the PNG file as it is on disk, or null. listingHashes maps each listing file's
+        /// asset path to its SHA-256 (the publisher uploads the files first); null sends the listing's text only.</summary>
+        public static Dictionary<string, object> Build(DanboruGameDetails d, byte[] iconBytes, IDictionary<string, string> listingHashes = null)
         {
             var app = new Dictionary<string, object> { { "display_name", (d.DisplayName ?? "").Trim() } };
             if (!string.IsNullOrWhiteSpace(d.Description)) app["description"] = d.Description.Trim();
@@ -65,7 +68,53 @@ namespace Fujimi.Danboru.Editor
             var profile = new Dictionary<string, object> { { "schema", schema }, { "merge_strategy", Strategies[(int)d.Merge] } };
             if (rules.Count > 0) profile["merge_rules"] = rules;
 
+            var listing = Listing(d, listingHashes);
+            if (listing.Count > 0) app["listing"] = listing;
+
             return new Dictionary<string, object> { { "app", app }, { "profile", profile } };
+        }
+
+        /// <summary>The store-page block (Game Listing). Text fields always; files only when their hashes are known.</summary>
+        static Dictionary<string, object> Listing(DanboruGameDetails d, IDictionary<string, string> hashes)
+        {
+            var l = new Dictionary<string, object>();
+            void Text(string key, string v) { if (!string.IsNullOrWhiteSpace(v)) l[key] = v.Trim(); }
+            Text("pitch", d.Pitch); Text("status", d.Status); Text("description", d.StoreDescription);
+            var features = new List<object>(); foreach (var f in d.Features) if (!string.IsNullOrWhiteSpace(f)) features.Add(f.Trim());
+            if (features.Count > 0) l["features"] = features;
+            var tags = new List<object>(); foreach (var t in d.Tags) if (!string.IsNullOrWhiteSpace(t)) tags.Add(t.Trim());
+            if (tags.Count > 0) l["tags"] = tags;
+            var platforms = new List<object>(); foreach (var p in d.Platforms) if (!string.IsNullOrWhiteSpace(p.PlatformKey)) platforms.Add(p.PlatformKey.Trim());
+            if (platforms.Count > 0) l["platforms"] = platforms;
+            var links = new Dictionary<string, object>();
+            if (!string.IsNullOrWhiteSpace(d.SteamUrl)) links["steam"] = d.SteamUrl.Trim();
+            if (!string.IsNullOrWhiteSpace(d.ItchUrl)) links["itch"] = d.ItchUrl.Trim();
+            if (!string.IsNullOrWhiteSpace(d.EpicUrl)) links["epic"] = d.EpicUrl.Trim();
+            if (!string.IsNullOrWhiteSpace(d.WebsiteUrl)) links["website"] = d.WebsiteUrl.Trim();
+            if (links.Count > 0) l["links"] = links;
+            if (!string.IsNullOrWhiteSpace(d.YouTubeUrl)) l["video"] = new Dictionary<string, object> { { "kind", "youtube" }, { "url", d.YouTubeUrl.Trim() } };
+            if (hashes != null)
+            {
+                string Hash(UnityEngine.Object o) { var p = o == null ? null : UnityEditor.AssetDatabase.GetAssetPath(o); return p != null && hashes.ContainsKey(p) ? hashes[p] : null; }
+                var cover = Hash(d.Cover);
+                if (cover != null) l["cover"] = new Dictionary<string, object> { { "sha256", cover } };
+                var shots = new List<object>(); foreach (var t in d.Screenshots) { var h = Hash(t); if (h != null) shots.Add(new Dictionary<string, object> { { "sha256", h } }); }
+                if (shots.Count > 0) l["screenshots"] = shots;
+                var video = string.IsNullOrWhiteSpace(d.YouTubeUrl) ? Hash(d.VideoFile) : null;
+                if (video != null) l["video"] = new Dictionary<string, object> { { "kind", "file" }, { "sha256", video } };
+            }
+            return l;
+        }
+
+        /// <summary>The listing's files as asset paths: images (cover, then screenshots) and the video, when set.</summary>
+        public static List<(string path, bool video)> ListingFiles(DanboruGameDetails d)
+        {
+            var files = new List<(string, bool)>();
+            void Add(UnityEngine.Object o, bool video) { var p = o == null ? null : UnityEditor.AssetDatabase.GetAssetPath(o); if (!string.IsNullOrEmpty(p) && !files.Exists(f => f.Item1 == p)) files.Add((p, video)); }
+            Add(d.Cover, false);
+            foreach (var t in d.Screenshots) Add(t, false);
+            if (string.IsNullOrWhiteSpace(d.YouTubeUrl)) Add(d.VideoFile, true);
+            return files;
         }
 
         /// <summary>Whole numbers are written without a fraction, so 5 stays 5 and not 5.0.</summary>
@@ -96,6 +145,11 @@ namespace Fujimi.Danboru.Editor
                 string why = CheckIcon(iconPath, iconBytes);
                 if (why != null) problems.Add(why);
             }
+            if (d.Screenshots.Count > ListingMaxScreenshots) problems.Add("Store page: up to " + ListingMaxScreenshots + " screenshots.");
+            if (d.Features.Count > 10) problems.Add("Store page: up to 10 features.");
+            if (d.Tags.Count > 3) problems.Add("Store page: up to 3 tags.");
+            if (d.VideoFile != null && string.IsNullOrWhiteSpace(d.YouTubeUrl) && !UnityEditor.AssetDatabase.GetAssetPath(d.VideoFile).EndsWith(".mp4", StringComparison.OrdinalIgnoreCase))
+                problems.Add("Store page: the video file must be an MP4.");
             return problems;
         }
 

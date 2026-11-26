@@ -1,6 +1,8 @@
 /* publishManifest: send a game's declarations to the Metaru API with the app key and secret.
  * Used by `danboru publish` and the MCP tool manifest_publish. It calls the backend as it exists:
- *   app details and profile  -> publish_app_manifest
+ *   app details and profile  -> publish_app_manifest; app.listing (the Game Listing: the store-page details shared with Shing and the Fujimi
+ *                               site) has its cover, screenshots and video file uploaded first (edge function listing-media,
+ *                               production app only), then goes in the same call with each file replaced by its SHA-256
  *   configs (knobs, $location, $layout, $shop) -> publish_config_definitions
  *   resources                -> image upload (edge function resource-images, only missing images), then publish_resources
  *   achievements, avatars    -> image upload (same path), then publish_network_definitions
@@ -41,8 +43,38 @@ export async function publishManifest(o) {
     if (!bytes || !bytes.length || bytes.length > 1048576) return done(false, { skipped, error: kind + " " + r.key + ": image " + r.image + " is 1 byte to 1 MB" });
     images.push({ kind, key: r.key, path: r.image, bytes, sha256: await o.sha256(bytes) });
   }
+  // Game Listing media: cover and screenshots are image paths, video is {youtube: url} or {file: path}
+  const listing = m.app && m.app.listing && typeof m.app.listing === "object" ? m.app.listing : null;
+  const lfiles = [];
+  if (listing) {
+    const img = async (field, path) => {
+      let bytes; try { bytes = await o.readImage(path); } catch (e) { return "app.listing." + field + ": cannot read " + path + " (" + (e && e.code || e && e.message) + ")"; }
+      if (!bytes || !bytes.length || bytes.length > 2097152) return "app.listing." + field + ": " + path + " is 1 byte to 2 MB";
+      lfiles.push({ field, path, bytes, sha256: await o.sha256(bytes), video: false }); return null;
+    };
+    if (typeof listing.cover === "string") { const e = await img("cover", listing.cover); if (e) return done(false, { skipped, error: e }); }
+    if (Array.isArray(listing.screenshots)) for (const p of listing.screenshots) { if (typeof p !== "string") continue; const e = await img("screenshots", p); if (e) return done(false, { skipped, error: e }); }
+    if (listing.video && typeof listing.video === "object" && typeof listing.video.file === "string") {
+      let bytes; try { bytes = await o.readImage(listing.video.file); } catch (e) { return done(false, { skipped, error: "app.listing.video: cannot read " + listing.video.file }); }
+      if (!bytes || !bytes.length || bytes.length > 200 * 1048576) return done(false, { skipped, error: "app.listing.video: " + listing.video.file + " is 1 byte to 200 MB" });
+      lfiles.push({ field: "video", path: listing.video.file, bytes, sha256: await o.sha256(bytes), video: true });
+    }
+  }
+  const listingOut = () => {
+    if (!listing) return undefined;
+    const sh = (p) => { const f = lfiles.find((x) => x.path === p); return f ? { sha256: f.sha256 } : p; };
+    const out = { ...listing };
+    if (typeof listing.cover === "string") out.cover = sh(listing.cover);
+    if (Array.isArray(listing.screenshots)) out.screenshots = listing.screenshots.map((p) => (typeof p === "string" ? sh(p) : p));
+    if (listing.video && typeof listing.video === "object") {
+      if (typeof listing.video.youtube === "string") out.video = { kind: "youtube", url: listing.video.youtube };
+      else if (typeof listing.video.file === "string") out.video = { kind: "file", sha256: sh(listing.video.file).sha256 };
+    } else if (typeof listing.video === "string") out.video = { kind: "youtube", url: listing.video };
+    Object.keys(out).forEach((k) => { if (k.charAt(0) === "_") delete out[k]; });
+    return out;
+  };
   if (o.dryRun) {
-    steps.push({ step: "plan", status: "dry_run", detail: { app: !!head.app, profile: !!head.profile, configs: configs.length, resources: resources.length, images: images.length,
+    steps.push({ step: "plan", status: "dry_run", detail: { app: !!head.app, profile: !!head.profile, listing_files: lfiles.map((f) => ({ field: f.field, path: f.path, bytes: f.bytes.length, sha256: f.sha256 })), configs: configs.length, resources: resources.length, images: images.length,
       achievements: achievements.length, avatars: avatars.length, moderation_restrictions: restrictions ? restrictions.length : 0,
       config_keys: configs.map((c) => c.key), resource_images: Object.fromEntries(images.filter((i) => i.kind === "resource").map((i) => [i.key, { path: i.path, bytes: i.bytes.length, sha256: i.sha256 }])) } });
     return done(true, { skipped });
@@ -67,6 +99,37 @@ export async function publishManifest(o) {
   if (o.expectEnv && o.expectEnv !== environment) return done(false, { environment, skipped, error: "the key belongs to " + environment + ", not " + o.expectEnv + "; nothing was published" });
   if (environment === "production" && o.allowProduction === false) return done(false, { environment, skipped, error: "production is not published from here" });
 
+  if (head.app && listing) {
+    if (environment !== "production") {
+      // the listing is the public store page: only a production publish changes it; other builds send it without files
+      const { cover, screenshots, video, ...text } = listingOut();
+      head.app = { ...head.app, listing: text };
+      steps.push({ step: "listing_media", status: "skipped", detail: "only the production app publishes listing media" });
+    } else {
+      const lm = (body) => call("/functions/v1/listing-media", { app_key: o.appKey, secret: o.secret, ...body });
+      const miss = await lm({ action: "missing", hashes: Array.from(new Set(lfiles.map((x) => x.sha256))) });
+      if (lfiles.length && miss.status !== 200) return done(false, { environment, skipped, error: "listing media: " + msg(miss) });
+      const missing = new Set((miss.body && miss.body.missing) || []), sent = new Set();
+      for (const x of lfiles) {
+        if (!missing.has(x.sha256) || sent.has(x.sha256)) continue;
+        if (!x.video) {
+          const up = await lm({ action: "upload", sha256: x.sha256, data: toBase64(x.bytes) });
+          if (up.status !== 200) return done(false, { environment, skipped, error: "listing " + x.field + " " + x.path + ": " + msg(up) });
+        } else {
+          const st = await lm({ action: "video_start", sha256: x.sha256, bytes: x.bytes.length });
+          if (st.status !== 200) return done(false, { environment, skipped, error: "listing video " + x.path + ": " + msg(st) });
+          const target = st.body.upload_path ? api + st.body.upload_path : st.body.upload_url;
+          let put; try { put = await f(target, { method: "PUT", headers: { "content-type": "video/mp4" }, body: x.bytes }); } catch (e) { put = null; }
+          if (!put || !put.ok) return done(false, { environment, skipped, error: "listing video " + x.path + ": the upload did not finish" });
+          const fin = await lm({ action: "video_done", sha256: x.sha256, bytes: x.bytes.length });
+          if (fin.status !== 200) return done(false, { environment, skipped, error: "listing video " + x.path + ": " + msg(fin) });
+        }
+        sent.add(x.sha256);
+      }
+      head.app = { ...head.app, listing: listingOut() };
+      steps.push({ step: "listing_media", status: 200, detail: { uploaded: sent.size, already_there: new Set(lfiles.map((x) => x.sha256)).size - sent.size } });
+    }
+  }
   if (head.app) {
     const r = await rpc("publish_app_manifest", { p_app_key: o.appKey, p_secret: o.secret, p_manifest: head });
     steps.push({ step: "app", status: r.status, detail: r.status === 200 ? r.body : msg(r) });

@@ -9,7 +9,7 @@ Import:
 import Danboru, { createDanboru, mockTransport, fetchTransport, validateManifest, checkValue, validateGuardrails, hashManifest, toMockManifest, SDK_VERSION } from "@danboru/web-sdk";
 import { diffManifests, generateTypes } from "@danboru/web-sdk/tools";
 assert.equal(typeof Danboru.init, "function");
-assert.equal(SDK_VERSION, "0.5.0");
+assert.equal(SDK_VERSION, "0.6.0");
 assert.equal(Danboru.version, SDK_VERSION);
 ```
 
@@ -21,7 +21,7 @@ assert.equal(Danboru.version, SDK_VERSION);
 
 ### `SDK_VERSION`
 
-`const SDK_VERSION: string`. The package version, `"0.5.0"`. Also `client.version`.
+`const SDK_VERSION: string`. The package version, `"0.6.0"`. Also `client.version`.
 
 ### `createDanboru(host?)`
 
