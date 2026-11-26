@@ -16,7 +16,7 @@ const PNG1 = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQV
 
 function run(args, env, cwd) {
   return new Promise((resolve) => {
-    const p = spawn(process.execPath, [BIN, ...args], { cwd: cwd || process.cwd(), env: Object.assign({}, process.env, { GJ_APP_KEY: "", GJ_APP_SECRET: "", GJ_ENDPOINT: "", GJ_API_KEY: "" }, env || {}) });
+    const p = spawn(process.execPath, [BIN, ...args], { cwd: cwd || process.cwd(), env: Object.assign({}, process.env, { GJ_APP_KEY: "", GJ_APP_SECRET: "", GJ_ENDPOINT: "", GJ_API_URL: "", GJ_API_KEY: "", DANBORU_APP_KEY: "", DANBORU_APP_SECRET: "", DANBORU_API_URL: "", DANBORU_API_KEY: "" }, env || {}) });
     let stdout = "", stderr = "";
     p.stdout.on("data", (d) => { stdout += d; }); p.stderr.on("data", (d) => { stderr += d; });
     p.on("close", (code) => resolve({ code, stdout, stderr }));
@@ -27,7 +27,7 @@ const write = (dir, name, obj) => { const f = join(dir, name); writeFileSync(f, 
 
 test("help, version and unknown command", async () => {
   const h = await run(["--help"]); assert.equal(h.code, 0); assert.match(h.stdout, /validate <manifest>/); assert.match(h.stdout, /GJ_APP_SECRET/);
-  assert.equal((await run(["--version"])).stdout.trim(), "0.6.0");
+  assert.equal((await run(["--version"])).stdout.trim(), "0.7.0");
   const n = await run([]); assert.equal(n.code, 2);
   const u = await run(["frobnicate"]); assert.equal(u.code, 2); assert.match(u.stderr, /Unknown command 'frobnicate'/);
 });
@@ -108,12 +108,12 @@ test("init: scaffolds a commented manifest.mjs that validates; --json variant va
 test("publish --dry-run checks the manifest and reads the images, sends nothing, needs no secret, never prints one", async () => {
   const r = await run(["publish", FIX("manifest_a.json"), "--app-key", KEY, "--endpoint", "https://example.invalid", "--dry-run"], { GJ_APP_SECRET: SECRET });
   assert.equal(r.code, 0, r.stderr);
-  assert.match(r.stdout, /DRY RUN: nothing was sent/); assert.match(r.stdout, /10 config\(s\)/); assert.match(r.stdout, /2 resource\(s\) with 2 image\(s\)/); assert.match(r.stdout, /not published by this step: .*items/); assert.match(r.stdout, /GJ_APP_SECRET is set/);
+  assert.match(r.stdout, /DRY RUN: nothing was sent/); assert.match(r.stdout, /10 config\(s\)/); assert.match(r.stdout, /2 resource\(s\) with 2 image\(s\)/); assert.match(r.stdout, /not published by this step: .*items/); assert.match(r.stdout, /the app secret is set/);
   assert.doesNotMatch(r.stdout + r.stderr, new RegExp(SECRET));
   const nokey = await run(["publish", FIX("manifest_b.mjs"), "--dry-run"]);
   assert.equal(nokey.code, 0, nokey.stderr); assert.match(nokey.stdout, /resource k_res_one: images\/resource_c\.png/);
   const nosecret = await run(["publish", FIX("manifest_b.mjs"), "--app-key", KEY, "--dry-run"]);
-  assert.equal(nosecret.code, 0); assert.match(nosecret.stdout, /GJ_APP_SECRET is NOT set/);
+  assert.equal(nosecret.code, 0); assert.match(nosecret.stdout, /DANBORU_APP_SECRET is NOT set/);
   const dir = tmp(); writeFileSync(join(dir, "a.png"), PNG1);
   const withImg = write(dir, "m.json", { resources: [{ key: "res_a", display_name: "Resource A", stackable: true, image: "a.png" }] });
   const j = JSON.parse((await run(["publish", withImg, "--app-key", KEY, "--dry-run", "--json"], { GJ_APP_SECRET: SECRET })).stdout);
@@ -131,7 +131,7 @@ test("publish refuses --secret on the command line, a missing key, endpoint, sec
   assert.equal(s.code, 2); assert.match(s.stderr, /--secret is not accepted/); assert.doesNotMatch(s.stderr + s.stdout, new RegExp(SECRET));
   assert.match((await run(["publish", FIX("manifest_b.mjs"), "--endpoint", "http://x"])).stderr, /Missing app key/);
   assert.match((await run(["publish", FIX("manifest_b.mjs"), "--app-key", KEY])).stderr, /Missing endpoint/);
-  assert.match((await run(["publish", FIX("manifest_b.mjs"), "--app-key", KEY, "--endpoint", "http://x"])).stderr, /Missing secret: set the GJ_APP_SECRET/);
+  assert.match((await run(["publish", FIX("manifest_b.mjs"), "--app-key", KEY, "--endpoint", "http://x"])).stderr, /Missing secret: set the DANBORU_APP_SECRET/);
   assert.match((await run(["publish", FIX("manifest_b.mjs"), "--app-key", KEY, "--endpoint", "http://x"], { GJ_APP_SECRET: SECRET })).stderr, /Missing public API key/);
   assert.match((await run(["publish", FIX("manifest_b.mjs"), "--app-key", KEY, "--env", "prod", "--dry-run"])).stderr, /--env must be development, staging or production/);
   const dir = tmp(), bad = write(dir, "bad.json", { configs: [{ key: "k", data_type: "nope" }] });

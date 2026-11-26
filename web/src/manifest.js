@@ -675,6 +675,7 @@ export function validateManifest(m) {
   checkResources(arr("resources"), out);
   checkNetwork(arr("achievements"), arr("avatars"), events, out);
   checkModeration(m.moderation, out);
+  checkApp(m.app, out);
   if (arr("products").length) warnings.push("products: the studio creates products in the console from your resources; this section is not published");
   return { ok: problems.length === 0, problems, warnings };
 }
@@ -787,6 +788,110 @@ function checkNetwork(achievements, avatars, events, out) {
     } else P(at + ": check is server (your game server reports it) or rule (Metaru checks it from events)");
   });
   if (total > POINTS_CAP) P("achievements add up to " + total + " points; a game may have at most " + POINTS_CAP);
+}
+
+/* App details and the store page (app.listing). The listing rules are the server's; the tag and platform keys come from two public lists
+ * (rpc/shing_categories and rpc/listing_platforms), checked by checkListingOnline when an API address is known. */
+export const APP_FIELDS = ["display_name", "description", "icon", "website_url", "platforms", "listing"];
+export const LISTING_FIELDS = ["pitch", "status", "description", "features", "tags", "platforms", "links", "cover", "screenshots", "video"];
+export const LISTING_LINKS = { steam: "store.steampowered.com", itch: "<name>.itch.io", epic: "store.epicgames.com", website: "any https address" };
+export const LISTING_LIMITS = { pitch: 300, status: 40, description: 8000, features: 10, featureChars: 160, screenshots: 5, tags: 3, platforms: 20 };
+const LISTING_IMAGE = /\.(png|jpe?g|webp)$/i;
+const linkHostOk = { steam: (h) => h === "store.steampowered.com", itch: (h) => /^[a-z0-9-]+\.itch\.io$/.test(h), epic: (h) => h === "store.epicgames.com", website: () => true };
+const YOUTUBE_HOSTS = ["youtube.com", "www.youtube.com", "m.youtube.com", "youtu.be"];
+function httpsHost(u) { try { const x = new URL(u); return x.protocol === "https:" && x.hostname ? x.hostname.toLowerCase() : null; } catch (e) { return null; } }
+function checkApp(app, out) {
+  const P = (x) => out.problems.push(x), W = (x) => out.warnings.push(x);
+  if (app === undefined) return;
+  if (!isObj(app)) { P("app must be an object"); return; }
+  Object.keys(app).forEach((k) => { if (k.charAt(0) !== "_" && APP_FIELDS.indexOf(k) < 0) W("app: '" + k + "' is not an app field and is ignored (fields: " + APP_FIELDS.join(", ") + ")"); });
+  if (app.listing !== undefined) checkListing(app.listing, P, W);
+}
+function checkListing(l, P, W) {
+  const at = "app.listing";
+  if (!isObj(l)) { P(at + " must be an object"); return; }
+  Object.keys(l).forEach((k) => { if (k.charAt(0) !== "_" && LISTING_FIELDS.indexOf(k) < 0) P(at + ": '" + k + "' is not a listing field (fields: " + LISTING_FIELDS.join(", ") + ")"); });
+  ["pitch", "status", "description"].forEach((k) => {
+    if (l[k] === undefined) return;
+    if (typeof l[k] !== "string") P(at + "." + k + " is text");
+    else if (l[k].length > LISTING_LIMITS[k]) P(at + "." + k + " is up to " + LISTING_LIMITS[k] + " characters (it has " + l[k].length + ")");
+  });
+  if (l.features !== undefined) {
+    if (!Array.isArray(l.features)) P(at + ".features is a list of lines");
+    else {
+      if (l.features.length > LISTING_LIMITS.features) P(at + ".features: up to " + LISTING_LIMITS.features + " lines (it has " + l.features.length + ")");
+      l.features.forEach((f, i) => { if (typeof f !== "string" || !f.trim() || f.length > LISTING_LIMITS.featureChars) P(at + ".features[" + i + "] is 1 to " + LISTING_LIMITS.featureChars + " characters"); });
+    }
+  }
+  const keyList = (k, max, what) => {
+    if (l[k] === undefined) return;
+    if (!Array.isArray(l[k])) { P(at + "." + k + " is a list of " + what + " keys"); return; }
+    if (l[k].length > max) P(at + "." + k + ": up to " + max + " (it has " + l[k].length + ")");
+    const seen = new Set();
+    l[k].forEach((t, i) => {
+      if (typeof t !== "string" || !t.trim()) P(at + "." + k + "[" + i + "] is a " + what + " key (text)");
+      else { if (seen.has(t)) P(at + "." + k + ": '" + t + "' is listed twice"); seen.add(t); }
+    });
+  };
+  keyList("tags", LISTING_LIMITS.tags, "category");
+  keyList("platforms", LISTING_LIMITS.platforms, "platform");
+  if (l.links !== undefined) {
+    if (!isObj(l.links)) P(at + ".links is an object (keys: " + Object.keys(LISTING_LINKS).join(", ") + ")");
+    else Object.keys(l.links).forEach((k) => {
+      if (!linkHostOk[k]) { P(at + ".links: '" + k + "' is not a link key (keys: " + Object.keys(LISTING_LINKS).join(", ") + ")"); return; }
+      const v = l.links[k];
+      if (v === "" || v === null) return;   /* clears the link */
+      const host = typeof v === "string" ? httpsHost(v) : null;
+      if (!host) P(at + ".links." + k + " is an https:// address");
+      else if (!linkHostOk[k](host)) P(at + ".links." + k + " must be on " + LISTING_LINKS[k] + " (it is on " + host + ")");
+    });
+  }
+  if (l.cover !== undefined && (typeof l.cover !== "string" || !LISTING_IMAGE.test(l.cover))) P(at + ".cover is the path of a .png, .jpg or .webp file, relative to the manifest");
+  if (l.screenshots !== undefined) {
+    if (!Array.isArray(l.screenshots)) P(at + ".screenshots is a list of image paths");
+    else {
+      if (l.screenshots.length > LISTING_LIMITS.screenshots) P(at + ".screenshots: up to " + LISTING_LIMITS.screenshots + " (it has " + l.screenshots.length + ")");
+      l.screenshots.forEach((s, i) => { if (typeof s !== "string" || !LISTING_IMAGE.test(s)) P(at + ".screenshots[" + i + "] is the path of a .png, .jpg or .webp file, relative to the manifest"); });
+    }
+  }
+  if (l.video !== undefined) {
+    const v = l.video, shape = at + ".video is { youtube: \"https://...\" } or { file: \"path/to/video.mp4\" }";
+    const yt = (u) => { const h = httpsHost(u); if (!h) P(at + ".video.youtube is an https:// address"); else if (YOUTUBE_HOSTS.indexOf(h) < 0) W(at + ".video.youtube is on " + h + ", not a YouTube address"); };
+    if (typeof v === "string") yt(v);
+    else if (!isObj(v)) P(shape);
+    else {
+      const keys = Object.keys(v).filter((k) => k.charAt(0) !== "_");
+      if (keys.length !== 1 || (keys[0] !== "youtube" && keys[0] !== "file")) P(shape);
+      else if (keys[0] === "youtube") { if (typeof v.youtube !== "string") P(shape); else yt(v.youtube); }
+      else if (typeof v.file !== "string" || !/\.mp4$/i.test(v.file)) P(at + ".video.file is the path of an .mp4 file, relative to the manifest");
+    }
+  }
+}
+
+/**
+ * checkListingOnline({ listing, apiUrl, apiKey, fetch? }) -> { problems, warnings }: the listing's tags and platform keys against the
+ * server's two public lists (rpc/shing_categories and rpc/listing_platforms). A list that cannot be read is a warning, not a problem.
+ */
+export async function checkListingOnline(o) {
+  const out = { problems: [], warnings: [] }, l = o && o.listing;
+  if (!isObj(l)) return out;
+  const f = o.fetch || globalThis.fetch, api = String(o.apiUrl || "").replace(/\/+$/, "");
+  const want = [["tags", "shing_categories", "category_key", "category"], ["platforms", "listing_platforms", "platform_key", "platform"]]
+    .filter(([field]) => Array.isArray(l[field]) && l[field].some((x) => typeof x === "string" && x));
+  if (!want.length) return out;
+  if (!api || !o.apiKey) { out.warnings.push("app.listing: tags and platforms were not checked online (no API address or public API key)"); return out; }
+  for (const [field, fn, keyName, what] of want) {
+    let res, body = null;
+    try { res = await f(api + "/rest/v1/rpc/" + fn, { method: "POST", headers: { "Content-Type": "application/json", apikey: o.apiKey, Authorization: "Bearer " + o.apiKey }, body: "{}" }); try { body = await res.json(); } catch (e) { /* not JSON */ } }
+    catch (e) { out.warnings.push("app.listing." + field + ": not checked online, cannot reach " + api); continue; }
+    if (res.status !== 200 || !Array.isArray(body)) { out.warnings.push("app.listing." + field + ": not checked online (" + fn + " answered HTTP " + res.status + ")"); continue; }
+    const allowed = body.map((x) => x && x[keyName]).filter((x) => typeof x === "string");
+    l[field].forEach((k) => {
+      if (typeof k !== "string" || allowed.indexOf(k) >= 0) return;
+      out.problems.push("app.listing." + field + ": '" + k + "' is not a " + what + " key; " + (allowed.length ? "choose from " + allowed.join(", ") : "the server's list is empty"));
+    });
+  }
+  return out;
 }
 
 /* ------------------------------------------------------------ normalisation, canonical JSON and hash */

@@ -10,11 +10,16 @@
  * Other sections (events, properties, items, entitlements, placements, products, ...) are not published by this step; they are listed as skipped.
  * The secret travels only in request bodies and is never returned. The app key decides the environment; `expectEnv` only asserts it.
  *
+ * Order: the whole manifest is checked first (locally, then the listing's tags and platform keys against the server's public lists when
+ * the API address and public key are known), and every file is read, before anything is written. So a refusal the SDK can foresee never
+ * leaves uploaded files behind. Files are stored by SHA-256, so a file uploaded by a publish the server later refuses is reused, not
+ * sent again, by the next publish.
+ *
  * o = { manifest, apiUrl, apiKey, appKey, secret, readImage(path) -> Promise<Uint8Array>, sha256(bytes) -> Promise<string hex>,
- *       expectEnv?, allowProduction? (default true), dryRun?, fetch? }
- * -> { ok, environment, steps: [{ step, status, detail }], skipped: [section], error? }
+ *       expectEnv?, allowProduction? (default true), dryRun?, checkOnline? (default true: needs apiUrl and apiKey), fetch? }
+ * -> { ok, environment, steps: [{ step, status, detail }], skipped: [section], warnings: [text], error?, problems? }
  */
-import { validateManifest, normalizeManifest } from "./manifest.js";
+import { validateManifest, normalizeManifest, checkListingOnline } from "./manifest.js";
 
 const PUBLISHED = ["app", "profile", "configs", "resources", "achievements", "avatars", "moderation"];
 const FIELDS = ["key", "display_name", "description", "stackable", "max_quantity"];   /* the image is sent as its SHA-256; _comment keys stay home */
@@ -22,9 +27,11 @@ const toBase64 = (b) => { if (typeof Buffer !== "undefined") return Buffer.from(
 
 export async function publishManifest(o) {
   const f = o.fetch || globalThis.fetch, steps = [], api = String(o.apiUrl || "").replace(/\/+$/, "");
-  const done = (ok, extra = {}) => ({ ok, environment: extra.environment ?? null, steps, skipped: extra.skipped ?? [], ...(extra.error ? { error: extra.error } : {}), ...(extra.problems ? { problems: extra.problems } : {}) });
+  const warnings = [];
+  const done = (ok, extra = {}) => ({ ok, environment: extra.environment ?? null, steps, skipped: extra.skipped ?? [], warnings, ...(extra.error ? { error: extra.error } : {}), ...(extra.problems ? { problems: extra.problems } : {}) });
   const hide = (s) => (o.secret ? String(s).split(o.secret).join("****") : String(s));
   const v = validateManifest(o.manifest);
+  warnings.push(...v.warnings);
   if (!v.ok) return done(false, { error: "the manifest has " + v.problems.length + " problem(s)", problems: v.problems });
   const m = normalizeManifest(o.manifest);
   const skipped = Object.keys(m).filter((k) => k.charAt(0) !== "_" && PUBLISHED.indexOf(k) < 0 && (Array.isArray(m[k]) ? m[k].length : m[k] && Object.keys(m[k]).length));
@@ -45,6 +52,12 @@ export async function publishManifest(o) {
   }
   // Game Listing media: cover and screenshots are image paths, video is {youtube: url} or {file: path}
   const listing = m.app && m.app.listing && typeof m.app.listing === "object" ? m.app.listing : null;
+  // the listing's tags and platform keys against the server's lists: a read only, before any write
+  if (listing && o.checkOnline !== false) {   /* without an API address and key this only warns that the keys were not checked */
+    const online = await checkListingOnline({ listing, apiUrl: api, apiKey: o.apiKey, fetch: f });
+    warnings.push(...online.warnings);
+    if (online.problems.length) return done(false, { skipped, error: "the store page (app.listing) has " + online.problems.length + " problem(s)", problems: online.problems });
+  }
   const lfiles = [];
   if (listing) {
     const img = async (field, path) => {
@@ -74,14 +87,17 @@ export async function publishManifest(o) {
     return out;
   };
   if (o.dryRun) {
-    steps.push({ step: "plan", status: "dry_run", detail: { app: !!head.app, profile: !!head.profile, listing_files: lfiles.map((f) => ({ field: f.field, path: f.path, bytes: f.bytes.length, sha256: f.sha256 })), configs: configs.length, resources: resources.length, images: images.length,
-      achievements: achievements.length, avatars: avatars.length, moderation_restrictions: restrictions ? restrictions.length : 0,
-      config_keys: configs.map((c) => c.key), resource_images: Object.fromEntries(images.filter((i) => i.kind === "resource").map((i) => [i.key, { path: i.path, bytes: i.bytes.length, sha256: i.sha256 }])) } });
+    const imagesOf = (kind) => Object.fromEntries(images.filter((i) => i.kind === kind).map((i) => [i.key, { path: i.path, bytes: i.bytes.length, sha256: i.sha256 }]));
+    steps.push({ step: "plan", status: "dry_run", detail: { app: !!head.app, profile: !!head.profile,
+      listing_fields: listing ? Object.keys(listing).filter((k) => k.charAt(0) !== "_") : [],
+      listing_files: lfiles.map((f) => ({ field: f.field, path: f.path, bytes: f.bytes.length, sha256: f.sha256 })), configs: configs.length, resources: resources.length,
+      images: images.filter((i) => i.kind === "resource").length, achievements: achievements.length, avatars: avatars.length, moderation_restrictions: restrictions ? restrictions.length : 0,
+      config_keys: configs.map((c) => c.key), resource_images: imagesOf("resource"), achievement_images: imagesOf("achievement"), avatar_images: imagesOf("avatar") } });
     return done(true, { skipped });
   }
   if (!api || !o.apiKey) return done(false, { skipped, error: "the API address and the public API key are required" });
   if (!o.appKey) return done(false, { skipped, error: "the app key is required" });
-  if (!o.secret) return done(false, { skipped, error: "the app secret is required (GJ_APP_SECRET)" });
+  if (!o.secret) return done(false, { skipped, error: "the app secret is required (DANBORU_APP_SECRET)" });
 
   const call = async (path, body) => {
     let res; try { res = await f(api + path, { method: "POST", headers: { "Content-Type": "application/json", apikey: o.apiKey, Authorization: "Bearer " + o.apiKey }, body: JSON.stringify(body) }); }
@@ -104,7 +120,7 @@ export async function publishManifest(o) {
       // the listing is the public store page: only a production publish changes it; other builds send it without files
       const { cover, screenshots, video, ...text } = listingOut();
       head.app = { ...head.app, listing: text };
-      steps.push({ step: "listing_media", status: "skipped", detail: "only the production app publishes listing media" });
+      steps.push({ step: "listing_media", status: "skipped", detail: "only the production app publishes store-page media" });
     } else {
       const lm = (body) => call("/functions/v1/listing-media", { app_key: o.appKey, secret: o.secret, ...body });
       const miss = await lm({ action: "missing", hashes: Array.from(new Set(lfiles.map((x) => x.sha256))) });

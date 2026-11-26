@@ -7,6 +7,9 @@ import { join, dirname, resolve } from "node:path";
 import { validateManifest, normalizeManifest, hashManifest } from "@danboru/web-sdk/src/manifest.js";
 import { diffManifests, generateTypes } from "@danboru/web-sdk/src/tools.js";
 import { publishManifest } from "@danboru/web-sdk/src/publish.js";
+
+/* the sections publishManifest sends, as the CLI does */
+const PUBLISHED = ["app", "profile", "configs", "resources", "achievements", "avatars", "moderation"];
 import { createHash } from "node:crypto";
 import { insideCwd, rpc, redact } from "./context.js";
 
@@ -92,8 +95,8 @@ export const TOOLS = [
     },
   },
   {
-    name: "manifest_publish", namespace: "manifest", title: "Publish app details and config definitions", readOnly: false, writes: true,
-    description: "Publish the manifest's app details, profile schema and config definitions to this server's environment, using the app key and the secret the operator set (GJ_APP_SECRET; never pass it here). Refuses when the key belongs to another environment. In production it does not write: a human approves production changes. The platform accepts the `app`, `profile` and `configs` sections; other sections are not accepted yet and are reported as skipped.",
+    name: "manifest_publish", namespace: "manifest", title: "Publish a manifest", readOnly: false, writes: true,
+    description: "Publish the manifest to this server's environment, as the CLI's `danboru publish` does: app details and the store page (app.listing; its files only from a production app), profile schema, config definitions, resources, achievements and avatars (uploading their images) and moderation restrictions. Uses the app key and the secret the operator set (DANBORU_APP_SECRET; never pass it here). Everything is checked and every file read before anything is written. Refuses when the key belongs to another environment. In production it does not write: a human approves production changes. Other sections (events, properties, ...) are not published by this tool and are reported as skipped.",
     input: { app_key: z.string().regex(/^[a-z0-9_]{3,40}$/), ...manifestArgs(), dry_run: z.boolean().optional() },
     async handler(ctx, a) {
       const m = await manifestFrom(ctx, a);
@@ -109,41 +112,29 @@ export const TOOLS = [
         return fail("approval_required", "production writes need a human to approve a pending change, and that flow is not available yet. Nothing was written. Publish from the console or the CLI.", { written: false });
       }
       const n = normalizeManifest(m);
-      const body = { ...(n.app ? { app: n.app } : {}), ...(n.profile ? { profile: n.profile } : {}) };
-      const configs = Array.isArray(n.configs) ? n.configs : [], resources = Array.isArray(n.resources) ? n.resources : [];
-      const accepted = new Set(["app", "profile", "configs", "resources"]);
-      const skipped = Object.keys(n).filter((k) => !accepted.has(k) && (Array.isArray(n[k]) ? n[k].length : n[k] && Object.keys(n[k]).length));
-      if (!body.app && !configs.length && !resources.length) return fail("nothing_to_publish", "the manifest has no `app`, `configs` or `resources` section, which is what the platform accepts today");
-      /* resource images are files relative to the manifest (or to the working directory for an inline manifest), never outside the working directory */
+      const has = (k) => (Array.isArray(n[k]) ? n[k].length > 0 : !!(n[k] && Object.keys(n[k]).length));
+      const sections = PUBLISHED.filter(has);
+      const skipped = Object.keys(n).filter((k) => k.charAt(0) !== "_" && PUBLISHED.indexOf(k) < 0 && has(k));
+      if (!sections.length) return fail("nothing_to_publish", "the manifest has none of the sections this tool publishes: " + PUBLISHED.join(", "));
+      /* files are relative to the manifest (or to the working directory for an inline manifest), never outside the working directory */
       const base = a.manifest_path !== undefined ? dirname(insideCwd(ctx, a.manifest_path)) : ctx.cwd;
-      const pubRes = (dryRun) => publishManifest({ manifest: { resources }, apiUrl: ctx.apiUrl, apiKey: ctx.apiKey, appKey: a.app_key, secret: ctx.secret, fetch: ctx.fetch,
+      const publish = (dryRun) => publishManifest({ manifest: m, apiUrl: ctx.apiUrl, apiKey: ctx.apiKey, appKey: a.app_key, secret: ctx.secret, fetch: ctx.fetch,
         expectEnv: ctx.env, allowProduction: false, dryRun, readImage: async (p) => new Uint8Array(await readFile(insideCwd(ctx, resolve(base, p)))),
         sha256: async (b) => createHash("sha256").update(b).digest("hex") });
-      if (resources.length) { const check = await pubRes(true); if (!check.ok) return fail("invalid_manifest", redact(ctx, check.error)); }   /* every image is readable before anything is written */
-      if (a.dry_run) return ok({ dry_run: true, would_publish: [...Object.keys(body), ...(configs.length ? ["configs"] : []), ...(resources.length ? ["resources"] : [])], skipped_sections: skipped, environment: ctx.env });
-      if (!ctx.secret) return fail("no_secret", "the operator did not set GJ_APP_SECRET for this server");
-      const out = { environment: ctx.env, skipped_sections: skipped };
-      if (body.app) {
-        const r = await rpc(ctx, "publish_app_manifest", { p_app_key: a.app_key, p_secret: ctx.secret, p_manifest: body });
-        ctx.audit.push({ at: new Date().toISOString(), via: "mcp", tool: "manifest_publish", environment: ctx.env, app_key: a.app_key, status: r.status });
-        ctx.log({ audit: ctx.audit.at(-1) });
-        if (r.status !== 200) return fail("rejected", redact(ctx, (r.body && r.body.message) || "HTTP " + r.status), { status: r.status });
-        Object.assign(out, r.body);
-      }
-      if (configs.length) {
-        const r = await rpc(ctx, "publish_config_definitions", { p_app_key: a.app_key, p_secret: ctx.secret, p_configs: configs });
-        ctx.audit.push({ at: new Date().toISOString(), via: "mcp", tool: "manifest_publish.configs", environment: ctx.env, app_key: a.app_key, status: r.status });
-        ctx.log({ audit: ctx.audit.at(-1) });
-        if (r.status !== 200) return fail("rejected", redact(ctx, (r.body && r.body.message) || "HTTP " + r.status), { status: r.status, published_app_details: !!body.app });
-        out.configs = r.body;
-      }
-      if (resources.length) {
-        const r = await pubRes(false);
-        ctx.audit.push({ at: new Date().toISOString(), via: "mcp", tool: "manifest_publish.resources", environment: ctx.env, app_key: a.app_key, status: r.ok ? 200 : 400 });
-        ctx.log({ audit: ctx.audit.at(-1) });
-        if (!r.ok) return fail("rejected", redact(ctx, r.error), { published_app_details: !!body.app, published_configs: configs.length > 0 });
-        out.resources = Object.fromEntries(r.steps.map((x) => [x.step, x.detail]));
-      }
+      const refused = (r) => (r.problems ? fail("invalid_manifest", redact(ctx, r.error), { problems: r.problems }) : fail("rejected", redact(ctx, r.error), { published_steps: r.steps.filter((x) => x.status === 200).map((x) => x.step) }));
+      const check = await publish(true);   /* every file is readable and the store page's keys are known before anything is written */
+      if (!check.ok) return refused(check);
+      if (a.dry_run) return ok({ dry_run: true, would_publish: sections, skipped_sections: skipped, environment: ctx.env, plan: check.steps[0].detail, warnings: check.warnings });
+      if (!ctx.secret) return fail("no_secret", "the operator did not set DANBORU_APP_SECRET for this server");
+      const r = await publish(false);
+      r.steps.forEach((x) => { ctx.audit.push({ at: new Date().toISOString(), via: "mcp", tool: "manifest_publish." + x.step, environment: ctx.env, app_key: a.app_key, status: x.status }); ctx.log({ audit: ctx.audit.at(-1) }); });
+      if (!r.ok) return refused(r);
+      const out = { environment: ctx.env, skipped_sections: skipped, warnings: r.warnings };
+      /* the app step's answer stays at the top level (manifest_version, changed), as before; the other steps under their names */
+      r.steps.forEach((x) => {
+        if (x.step === "app" && x.detail && typeof x.detail === "object") Object.keys(x.detail).forEach((k) => { if (!(k in out)) out[k] = x.detail[k]; });   /* never over environment, warnings or skipped_sections */
+        else out[x.step] = x.status === "skipped" ? { skipped: x.detail } : x.detail;
+      });
       return ok(out);
     },
   },

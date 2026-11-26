@@ -1,6 +1,6 @@
 # Publishing your declarations (the developer publish path)
 
-> **Status.** `danboru publish` calls the Metaru backend as it exists: `publish_app_manifest` (app details and profile), `publish_config_definitions` (knobs, including Locations, Layouts and shops) and, for resources, the `resource-images` upload and `publish_resources`. Other manifest sections (events, properties, items, placements, …) are checked by `danboru validate` but not published by this step; `publish` lists them as skipped. What to declare and why: [declaring-your-game](declaring-your-game.md).
+> **Status.** `danboru publish` sends every published section of the manifest to the Metaru backend: `app` (game details, with the store page `app.listing` and its media) and `profile` (`publish_app_manifest`; listing media through `listing-media`, production only), `configs` (knobs, Locations, Layouts and shops: `publish_config_definitions`), `resources` (images through `resource-images`, then `publish_resources`), `achievements` and `avatars` (images the same way, then `publish_network_definitions`) and `moderation` restrictions (`publish_moderation_definitions`). Other sections (events, properties, items, placements, …) are checked by `danboru validate` but not published; `publish` lists them as skipped. What to declare and why: [declaring-your-game](declaring-your-game.md).
 
 ## Why a separate publish step
 
@@ -18,15 +18,28 @@ A game build is public. Anything a build sends can be forged, so a build must no
 - It also issues an **app secret** (`gjsk_` + 43 characters), shown once and stored only as a hash. It can be rotated (the old one stops working at once). **The secret never goes into a game build, a repository, a front-end environment variable (`VITE_*`, `NEXT_PUBLIC_*`), a log or an issue.** It lives in your CI's secret store and, for local use, in your shell.
 - The **public API key** of the server (the one your game's `fetchTransport` sends as `apikey`) is needed to reach the API at all. It is not a secret.
 
-The Unity package follows the same rule: the secret is read from `GJ_APP_SECRET` in CI (`PublishFromCommandLine`) and kept per computer in the editor, never in a project asset.
+The Unity package follows the same rule: the secret is read from `DANBORU_APP_SECRET` in CI (`PublishFromCommandLine`) and kept per computer in the editor, never in a project asset.
+
+## Settings names
+
+The `danboru` CLI and the MCP server read the `DANBORU_*` names below; the Unity command-line publish reads `DANBORU_APP_SECRET` (it takes the other values from the project's settings asset). The older names still work as aliases, so existing CI keeps running; use the new names in new setups.
+
+| Setting | Name | Older aliases |
+|---|---|---|
+| API address of the Metaru server | `DANBORU_API_URL` | `GJ_API_URL`, `GJ_ENDPOINT` |
+| The server's public API key | `DANBORU_API_KEY` | `GJ_API_KEY` |
+| The game's app key for one environment | `DANBORU_APP_KEY` | `GJ_APP_KEY` |
+| The app secret (never in a build) | `DANBORU_APP_SECRET` | `GJ_APP_SECRET` |
+
+When both a new name and an alias are set, the new name wins.
 
 ## Publish from your machine
 
 ```bash
-export GJ_ENDPOINT=https://api.example.invalid
-export GJ_API_KEY=public-api-key
-export GJ_APP_KEY=app_xxxxxxxx
-# set GJ_APP_SECRET in your shell or secret manager; do not type it into a command
+export DANBORU_API_URL=https://metaru.fujimi.games
+export DANBORU_API_KEY=public-api-key
+export DANBORU_APP_KEY=app_xxxxxxxx
+# set DANBORU_APP_SECRET in your shell or secret manager; do not type it into a command
 
 danboru validate manifest.mjs
 danboru diff published/manifest.json manifest.mjs --fail-on-breaking
@@ -36,12 +49,18 @@ danboru publish manifest.mjs --env staging
 
 `publish`:
 
-1. loads and validates the manifest (a problem stops it; nothing is sent) and reads every resource image (a missing or oversized file stops it; nothing is sent);
+1. loads and validates the manifest (a problem stops it; nothing is sent) and reads every image: resources, achievements, avatars and the store page's cover, screenshots and video file (a missing or oversized file stops it; nothing is sent). With the API address and public key it also checks the store page's tags and platform keys against the server's lists, so a refusal it can foresee never leaves uploaded files behind;
 2. asks which environment the app key belongs to; with `--env`, stops when it is another one;
-3. sends, in order, each part the manifest has: app details and profile (`publish_app_manifest`), configs (`publish_config_definitions`), the images Metaru does not have yet (`resource-images`, by SHA-256, so an unchanged image is never sent again), then resources (`publish_resources`, each image as its SHA-256);
+3. sends, in order, each part the manifest has:
+   - app details and profile (`publish_app_manifest`). With the production app key, the store page's media are uploaded first (`listing-media`, only files the server does not have) and `app.listing` changes the store page; with any other key the listing text is sent and ignored, and the media step is reported as skipped;
+   - configs (`publish_config_definitions`);
+   - the images Metaru does not have yet for resources, achievements and avatars (`resource-images`, by SHA-256, so an unchanged image is never sent again);
+   - resources (`publish_resources`, each image as its SHA-256);
+   - achievements and avatars (`publish_network_definitions`);
+   - moderation restrictions (`publish_moderation_definitions`; an empty list retires every restriction type declared before);
 4. prints one line per step with the server's answer, and stops at the first refusal. Parts sent before a refusal stay published; publishing again is safe.
 
-The secret is read **only** from `GJ_APP_SECRET` and travels only in request bodies. `--secret` is refused on purpose: command-line arguments appear in shell history and process listings. `--dry-run` sends nothing and needs no secret. An unreachable endpoint exits with code 3.
+The secret is read **only** from `DANBORU_APP_SECRET` and travels only in request bodies. `--secret` is refused on purpose: command-line arguments appear in shell history and process listings. `--dry-run` sends nothing and needs no secret. An unreachable endpoint exits with code 3.
 
 ### Hashes
 
@@ -70,19 +89,19 @@ jobs:
       - run: npx danboru diff published/manifest.json manifest.mjs --fail-on-breaking
       - run: npx danboru publish manifest.mjs --env staging
         env:
-          GJ_APP_KEY: ${{ vars.GJ_APP_KEY }}
-          GJ_ENDPOINT: ${{ vars.GJ_ENDPOINT }}
-          GJ_API_KEY: ${{ vars.GJ_API_KEY }}
-          GJ_APP_SECRET: ${{ secrets.GJ_APP_SECRET }}
+          DANBORU_APP_KEY: ${{ vars.DANBORU_APP_KEY }}
+          DANBORU_API_URL: ${{ vars.DANBORU_API_URL }}
+          DANBORU_API_KEY: ${{ vars.DANBORU_API_KEY }}
+          DANBORU_APP_SECRET: ${{ secrets.DANBORU_APP_SECRET }}
 ```
 
 `--fail-on-breaking` turns "a knob was removed" or "a range was narrowed" into a failed job, so a breaking change needs a conscious override (change the baseline file in the same pull request).
 
 ## What publishing does and does not do
 
-- It makes your knobs, Locations, Layouts, shops and resources appear in the console with your labels, limits and images. It schedules nothing and creates no product: the studio builds products from your resources.
+- It makes your knobs, Locations, Layouts, shops, resources, achievements, avatars and moderation restrictions appear in the console with your labels, limits and images, and (production key only) updates the game's store page. It schedules nothing and creates no product: the studio builds products from your resources.
 - Publishing the same manifest twice changes nothing.
-- Removing a knob or a resource from the manifest retires it; it deletes nothing. Players keep resources they own.
+- Removing a knob, resource, achievement or avatar from the manifest retires it; it deletes nothing. Players keep what they own or unlocked. A retired achievement or avatar key can never be declared again.
 - It does not change a running event's values. A narrowed range flags an event whose value is now invalid.
 - The server refuses what it cannot store; it never drops it silently.
 

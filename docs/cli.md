@@ -19,7 +19,7 @@ danboru validate manifest.json --strict
 danboru validate manifest.json --json
 ```
 
-Checks every definition: types, constraints, allowed values, schema keywords, rules, references, features, builds, scope, safety policy. Prints `error:` lines (they block publishing, exit 1) and `warning:` lines. `--strict` makes warnings fail too. `--json` prints `{ file, ok, problems, warnings }`.
+Checks every definition: types, constraints, allowed values, schema keywords, rules, references, features, builds, scope, safety policy. Prints `error:` lines (they block publishing, exit 1) and `warning:` lines. `--strict` makes warnings fail too, so under `--strict` every declared event needs a `display_name`, and a rule achievement's event must be in `events` when you declare events. `--check-online` also checks the store page's tags and platform keys against the server's lists (needs `--endpoint` and `--api-key`, or `DANBORU_API_URL` and `DANBORU_API_KEY`). `--json` prints `{ file, ok, problems, warnings }`.
 
 ```
 error:   configs[0] (points): default is above the maximum 100
@@ -73,22 +73,22 @@ A declared key must then be read with its declared type; keys not in the manifes
 ## publish
 
 ```bash
-export GJ_APP_KEY=app_xxxxxxxx GJ_ENDPOINT=https://api.example.invalid GJ_API_KEY=public-api-key
+export DANBORU_APP_KEY=app_xxxxxxxx DANBORU_API_URL=https://metaru.fujimi.games DANBORU_API_KEY=public-api-key
 danboru publish manifest.mjs --dry-run
 danboru publish manifest.mjs --env staging
-danboru publish manifest.mjs --app-key app_xxxxxxxx --endpoint https://api.example.invalid --api-key public-api-key
+danboru publish manifest.mjs --app-key app_xxxxxxxx --endpoint https://metaru.fujimi.games --api-key public-api-key
 ```
 
 | Option | Meaning |
 |---|---|
-| `--app-key <key>` | The public app key; or `GJ_APP_KEY`. |
-| `--endpoint <url>` | The API address of the Metaru server; or `GJ_ENDPOINT`. |
-| `--api-key <key>` | The server's public API key, the same one the game uses; or `GJ_API_KEY`. |
+| `--app-key <key>` | The public app key; or `DANBORU_APP_KEY`. |
+| `--endpoint <url>` | The API address of the Metaru server; or `DANBORU_API_URL`. |
+| `--api-key <key>` | The server's public API key, the same one the game uses; or `DANBORU_API_KEY`. |
 | `--env <name>` | `development`, `staging` or `production`: stop unless the app key belongs to it. The key decides the environment. |
 | `--dry-run` | Check the manifest and read the resource images; send nothing. |
 | `--json` | Machine-readable output. |
 
-The secret comes **only** from the `GJ_APP_SECRET` environment variable. `--secret` is refused. It publishes app details, knobs (with Locations, Layouts and shops) and resources with their images, one step after another, and stops at the first refusal; other sections are listed as skipped. An unreachable endpoint exits with code 3. Details and CI example: [publishing](publishing.md); what to declare: [declaring-your-game](declaring-your-game.md).
+The secret comes **only** from the `DANBORU_APP_SECRET` environment variable. `--secret` is refused. The older `GJ_*` names still work as aliases ([publishing](publishing.md#settings-names)). It publishes app details and profile (with the store page, production key only), knobs (with Locations, Layouts and shops), resources, achievements and avatars with their images, and moderation restrictions, one step after another, and stops at the first refusal; other sections are listed as skipped. An unreachable endpoint exits with code 3. Details and CI example: [publishing](publishing.md); what to declare: [declaring-your-game](declaring-your-game.md).
 
 ## init
 

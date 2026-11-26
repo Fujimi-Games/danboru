@@ -1,6 +1,6 @@
 # Declaring your game
 
-This page is the one place to read to make a game usable in the Metaru console. It is written for a person or a coding agent working in the game's repository. Source of truth: the Metaru platform contract, sections 24, 27, 34, 35 and 36.
+This page is the one place to read to make a game usable in the Metaru console. It is written for a person or a coding agent working in the game's repository.
 
 **The rule.** Your game declares what exists: what can be tuned, where messages can appear, what shops look like, what a player can receive. The console never invents any of it; it only schedules values, arranges layouts and builds products **inside what you declared**. A console page that says "*Game* declares no …" is waiting for one of the parts below.
 
@@ -10,6 +10,10 @@ This page is the one place to read to make a game usable in the Metaru console. 
 | [Locations and Layouts](#2-locations-and-layouts) | Overlays: messages of the day, banners, buttons | "… declares no locations" | `configs` with `schema: "$location"` and `"$layout"` |
 | [Shops](#3-shops) | The Shop layout designer | "… declares no shops" | `configs` with `schema: "$shop"` |
 | [Resources](#4-resources) | Store: products the studio builds and sells | "… declares no resources" | `resources` |
+| [Moderation](#4b-moderation-restrictions-and-grants) | Moderation › Take action: restriction types only your game can enforce | only the built-in access suspension and ban | `moderation` |
+| [App details and store page](#4c-app-details-and-store-page-app) | The game's name, icon and platforms; the store page shared with Shing and the Fujimi site | the game's name only | `app`, `app.listing` |
+| [Achievements and avatars](#4d-achievements-and-avatars) | Registry › Achievements and Avatars; the player network | empty lists | `achievements`, `avatars` |
+| [Player profile](#4e-player-profile) | Profile fields kept per player in your game, and how a guest's profile merges | no profile fields | `profile` |
 | [Events](#5-events) | Reports, audiences, metrics | empty charts | sent with `track()` |
 
 Keys, labels and values on this page are placeholders. Your manifest supplies your own words; the platform contains none.
@@ -49,7 +53,7 @@ assert.deepEqual(validateManifest(manifest).problems, []);
 Check it with `danboru validate metaru/manifest.mjs --strict`, then [publish it](#publish). Nothing reaches the console until you publish.
 
 - **Keep it in its own file.** If your game already bundles an older Danboru SDK (or the older `gamejarvis` copy) that checks its own manifest, keep the Metaru manifest in `metaru/manifest.mjs` (it may import your existing events and purposes) and check it with the current CLI. An older checker refuses sections it does not know (`resources`, `schema`, `layout`).
-- **Other sections.** `app` (the game's details) and `profile` (player profile fields) are optional and published first; `events`, `properties`, `purposes` and `roleMappings` are checked but not published by this step (see [Events](#5-events)). `products` and `placements` are not for new games: products are made in the console, and placements are replaced by Locations and shops.
+- **Other sections.** `app` (the game's details and store page, section 4c) and `profile` (player profile fields, section 4e) are optional and published first; `achievements`, `avatars` (section 4d) and `moderation` (section 4b) are published after the resources; `events`, `properties`, `purposes` and `roleMappings` are checked but not published by this step (see [Events](#5-events)). `products` and `placements` are not for new games: products are made in the console, and placements are replaced by Locations and shops.
 
 ## 1. Knobs
 
@@ -143,11 +147,27 @@ The studio moderates players per game on the console's Moderation page. Two thin
   The full guide is [moderation-and-grants](moderation-and-grants.md). Read the player's restrictions and warnings with `Danboru.moderation.status()` (Unity: `ModerationStatus()`), apply the ones you declared, and show each entry's `notice`. Let players report others (`moderation.report`) and appeal decisions (`moderation.appeal`) from your game. A warning stays until the player has read it: call `moderation.acknowledgeWarning`.
 - **Grants.** The studio may give a player your declared resources, a product's contents or an avatar, as compensation. They arrive in `rewards.pending()` with `source: "grant"` (one player) or `"campaign"` (everyone or an audience) and a `note` to show; give them your own way and confirm with `rewards.claim`, exactly as backer rewards.
 
-## 4c. Store page (`app.listing`)
+## 4c. App details and store page (`app`)
+
+### App details
+
+| Field | Rule |
+|---|---|
+| `display_name` | **required**, 1 to 80 characters: the game's name in the console, on Shing and on the Fujimi site |
+| `description` | optional, up to 500 characters: a short description for the console (the store description is `listing.description`) |
+| `icon` | optional, `{ content_type: "image/png", data_base64 }`: a square PNG, 128 to 1024 pixels, up to 256 KB, inlined as base64 |
+| `website_url` | optional, an `https://` address |
+| `platforms` | optional, up to 50 entries `{ platform_key, store_identifier?, store_url? }`: where the game is released. `platform_key` is lowercase letters, digits and `_`, up to 40, each once; `store_identifier` 1 to 200 characters (the game's id in that store); `store_url` an `https://` address |
+| `listing` | optional: the store page, below |
+
+Any other field in `app` is refused by the server. The icon, `description`, `website_url` and `platforms` are replaced by each publish: leave a field out and it is cleared.
+
+### Store page (`app.listing`)
 
 One set of store-page details for the game, shared with its Shing page and the Fujimi site: whatever is published here shows there, and an
-edit made on Shing shows here on the next read. The last change wins. Only a publish with the **production** app key changes it; other
-builds send the text and it is ignored.
+edit made on Shing shows here on the next read. The last change wins.
+
+**Only a publish with the production app key changes the store page.** A development or staging publish sends the text and the server ignores it (and uploads no media), so check the store page only after a production publish.
 
 ```js
 // no-doctest: a fragment of the manifest (the app section only)
@@ -158,12 +178,12 @@ app: {
     status: "In development",                             // up to 40
     description: "The store description.",                // up to 8000
     features: ["First feature line", "Second feature line"],  // up to 10 lines, 1 to 160 characters each
-    tags: ["category_key"],                               // up to 3, from the shared category list
-    platforms: ["windows"],                               // platform keys
+    tags: ["category_key"],                               // up to 3 category keys, from rpc/shing_categories
+    platforms: ["platform_key"],                          // up to 20 platform keys, from rpc/listing_platforms
     links: { steam: "https://store.steampowered.com/app/…", itch: "https://example.itch.io/game", epic: "https://store.epicgames.com/…", website: "https://example.com" },
     cover: "images/cover.png",                            // PNG, JPEG or WebP, up to 2 MB and 3840 px
     screenshots: ["images/shot1.png", "images/shot2.png"],  // up to 5
-    video: { youtube: "https://www.youtube.com/watch?v=…" }  // or { file: "video/trailer.mp4" }: up to 200 MB, plans with uploaded video only
+    video: { youtube: "https://www.youtube.com/watch?v=…" }  // or { file: "video/trailer.mp4" }: up to 200 MB, see below
   }
 }
 ```
@@ -171,6 +191,141 @@ app: {
 The publishing tool uploads the cover, screenshots and video file first (only files the server does not have yet), then sends each one as
 its SHA-256. A store link must be on that store's own address. A field you leave out is left as it is; send an empty value to clear it.
 In Unity the same fields are under **Store page** in the game details asset.
+
+**Tags and platforms come from two shared lists.** Read them from the server (public, the public API key is enough) and use their keys:
+
+```bash
+curl -s -X POST "https://metaru.fujimi.games/rest/v1/rpc/shing_categories" \
+  -H "apikey: $DANBORU_API_KEY" -H "Content-Type: application/json" -d '{}'
+# [{"category_key": "…", "display_name": "…"}, …]   keys for listing.tags (up to 3; any other key is refused)
+
+curl -s -X POST "https://metaru.fujimi.games/rest/v1/rpc/listing_platforms" \
+  -H "apikey: $DANBORU_API_KEY" -H "Content-Type: application/json" -d '{}'
+# [{"platform_key": "…", "display_name": "…"}, …]   keys for listing.platforms
+```
+
+`danboru publish` checks both against these lists before it sends or uploads anything (when it has the API address and public key), and stops on a key that is not in them, naming the allowed keys. Check without publishing:
+
+```bash
+danboru validate metaru/manifest.mjs --check-online --endpoint https://metaru.fujimi.games --api-key public-api-key
+```
+
+(The server itself refuses an unknown tag, and accepts a well-formed platform key that is not in the list but shows it as the bare key.)
+
+**"Platform" means three different things.** Do not mix them:
+
+| Where | What it is | Example shape |
+|---|---|---|
+| `$platform` on every event | the kind of device the build runs on, sent by the SDK (the web SDK sends `web` unless you pass `init({ platform })`; the Unity package sends values such as `pc` on desktops) | `"web"`, `"pc"` |
+| `app.platforms` | where the game is released, with its id in each store | `[{ platform_key: "…", store_identifier: "…", store_url: "https://…" }]` (objects) |
+| `app.listing.platforms` | the platform names the store page shows | `["…"]` (keys from `rpc/listing_platforms`) |
+
+**Uploaded video.** `video: { file }` uploads your own trailer; it needs the studio's subscription plan to include uploaded store-page video. Without it the publish is refused with `not in your plan: feature.listing_video_upload`. A YouTube link works on every plan.
+
+**Check the published store page.** After a production publish, read the public network directory (the list the Fujimi site shows):
+
+```bash
+curl -s -X POST "https://metaru.fujimi.games/rest/v1/rpc/network_games_directory" \
+  -H "apikey: $DANBORU_API_KEY" -H "Content-Type: application/json" -d '{}'
+```
+
+Each row is one game with its listing fields (`name`, `pitch`, `tags` with names, `platforms`, `links`, `cover`, `screenshots`, `video`), `app_key`, `studio`, `players`, `achievements_count`, `points_possible`, `avatars_count` and `shing_page_id`. Your game appears only once it has a production app and its listing has a cover. `shing_page_id` stays `null` until the studio publishes the game's Shing page, and Shing publishes a page only when it has at least one Feature with a price.
+
+## 4d. Achievements and avatars
+
+Achievements and avatars belong to the player network: a signed-in player collects them across every game on Metaru and shows them on their profile. **Your game declares them; nothing in a game client unlocks one.** An achievement unlocks by one of two checks, both on the server:
+
+- `check: "server"`: your game server reports the unlock with a service-account API key holding `network.achievement.grant` (`rpc/network_server_unlock` with the app key, the player's login id, the achievement key and optional progress). It is shown as verified. Use it for anything valuable.
+- `check: "rule"`: Metaru counts or sums one event your game already sends, as the events arrive. The events come from the client, so a modified client can forge them: see [security-model](security-model.md).
+
+```js
+// no-doctest: a fragment of the manifest (the achievements and avatars sections)
+avatars: [
+  { key: "avatar_a", display_name: "Avatar A", image: "images/avatar_a.png", unlock: "achievement" },
+  { key: "avatar_b", display_name: "Avatar B", image: "images/avatar_b.webp", unlock: "game_call" },
+],
+achievements: [
+  // counted from events: 10 matches won on the hard difficulty
+  { key: "wins_hard", display_name: "Hard winner", description: "Win 10 matches on hard.", image: "images/wins_hard.png",
+    points: 50, check: "rule", avatar: "avatar_a",
+    rule: { event: "match_end", measure: "count", target: 10, where: [{ property: "result", op: "eq", value: "win" }, { property: "difficulty", op: "eq", value: "hard" }] } },
+  // summed from events: a numeric property adds up to 100000
+  { key: "distance", display_name: "Long road", description: "Travel 100,000 metres.", image: "images/distance.png",
+    points: 20, check: "rule", rule: { event: "run_end", measure: "sum", property: "metres", target: 100000 } },
+  // reported by your game server; progress up to target
+  { key: "final_boss", display_name: "The end", description: "Defeat the final opponent.", image: "images/final_boss.jpg",
+    points: 100, hidden: true, check: "server", target: 1 },
+],
+```
+
+**Achievement fields**
+
+| Field | Rule |
+|---|---|
+| `key` | lowercase letters, digits, `_` or `.`, up to 40, starting with a letter. A retired key can never be used again |
+| `display_name` | 1 to 80 characters |
+| `description` | 1 to 300 characters |
+| `image` | **required**: a `.png`, `.jpg` or `.webp` file, path relative to the manifest, up to 1 MB |
+| `points` | a whole number from 0 to 1000. All active achievements of a game add up to **at most 1,000 points** |
+| `hidden` | optional, `true` or `false`: a hidden achievement's name and description are shown to the player only once it unlocks |
+| `check` | `server` or `rule` |
+| `target` | `server` only, optional: a number above 0. Without it one report unlocks; with it your server reports progress and the achievement unlocks when progress reaches the target |
+| `rule` | `rule` only, required: `{ event, measure, target, where?, property? }` (below) |
+| `avatar` | optional: the key of an avatar with `unlock: "achievement"`, given when this achievement unlocks |
+
+**Rule fields**
+
+| Field | Rule |
+|---|---|
+| `event` | the event key to watch: one of your events, or a `$` system event |
+| `measure` | `count` (each matching event adds 1) or `sum` (each matching event adds the value of `property`) |
+| `property` | `sum` only: a numeric property of that event; an event without it, or with a value of 0 or less, adds nothing |
+| `target` | a number above 0 (up to 1,000,000,000,000); the achievement unlocks when the count or sum reaches it |
+| `where` | optional, up to 5 conditions `{ property, op, value }`, all of which must hold. `op` is `eq`, `neq`, `gt`, `gte`, `lt` or `lte`; `value` is a string, number or boolean; `gt`, `gte`, `lt` and `lte` need a number. Once your game has sent the event, the server also checks that each value has the type the property has |
+
+How rules count:
+
+- **Per player.** Progress is kept per signed-in login. A guest is a login too, and keeps its progress after upgrading to a full account.
+- **Only events from a signed-in player count**, and only from the moment the rule is published. Events from before sign-in, and events sent before the achievement was published, are not counted later: nothing is retroactive. See [accounts](accounts.md#events-count-only-after-sign-in-completes).
+- **Every matching event counts.** There is no "distinct" count: 10 events of the same level count as 10. If you need distinct values, send an event only the first time (your game knows), or use `check: "server"`.
+- **When.** A rule is checked when the event reaches the server, so an unlock appears after the SDK sends its next batch (call `flush()` after an important event if the player should see it at once).
+
+**Avatar fields**
+
+| Field | Rule |
+|---|---|
+| `key` | as for achievements; a retired key can never be used again |
+| `display_name` | 1 to 80 characters |
+| `image` | **required**: a square `.png` or `.webp`, 256 to 1024 pixels, up to 1 MB |
+| `unlock` | `achievement` (given by an achievement that names it in `avatar`), `reward` (a Shing backer reward or a studio grant) or `game_call` (your game server grants it with `rpc/network_server_grant_avatar` and a service-account API key) |
+
+Your game reads the player's achievements with `achievements.list()` (Unity: `AchievementsList`), which needs a signed-in player ([accounts](accounts.md)). There is no call yet for a game to list or equip a player's avatars; the player chooses one on their network profile.
+
+Removing an achievement or avatar from the manifest retires it: players keep what they unlocked, and its key cannot be declared again.
+
+## 4e. Player profile
+
+`profile` declares the fields your game keeps per player on their account, and how a guest's fields merge when the guest signs in to an existing account. It is published with the app details.
+
+```js
+// no-doctest: a fragment of the manifest (the profile section)
+profile: {
+  schema: [
+    { key: "best_score", display_name: "Best score", data_type: "integer", constraints: { min: 0 } },
+    { key: "nickname", display_name: "Nickname", data_type: "string", constraints: { max_length: 24 } },
+  ],
+  merge_strategy: "field_rule",                   // keep_existing (default), keep_guest or field_rule
+  merge_rules: { best_score: "max", nickname: "latest" },
+},
+```
+
+| Field | Rule |
+|---|---|
+| `schema` | up to 100 fields `{ key, display_name, data_type, unit?, constraints? }`. `key`: lowercase letters, digits and `_`, up to 40. `data_type`: `integer`, `decimal`, `boolean`, `string`, `timestamp`, `array` or `object`. `constraints`: `min`/`max` for numbers, `max_length` (1 to 100,000) for strings and timestamps. A published field cannot change its `data_type` or disappear |
+| `merge_strategy` | `keep_existing` (default: the existing account's values win), `keep_guest`, or `field_rule` (per field, below) |
+| `merge_rules` | per declared field: `max`, `min`, `sum` (number fields only) or `latest` |
+
+Unity reads and saves the profile with `GJ.Profile.Get()` and `GJ.Profile.Save(patch)`.
 
 ## 5. Events
 
@@ -181,10 +336,10 @@ Events are what your game sends with `Danboru.track("key", properties)`. The fir
 From your machine or CI, never from a game build. The secret stays in an environment variable.
 
 ```bash
-export GJ_ENDPOINT=https://api.example.invalid    # the API address of your Metaru server
-export GJ_API_KEY=public-api-key                  # the public API key, the same one the game uses
-export GJ_APP_KEY=app_xxxxxxxx                    # the game's key for one environment
-# set GJ_APP_SECRET in your shell or CI secret store; never type it into a command
+export DANBORU_API_URL=https://metaru.fujimi.games   # the API address of your Metaru server
+export DANBORU_API_KEY=public-api-key                 # the public API key, the same one the game uses
+export DANBORU_APP_KEY=app_xxxxxxxx                   # the game's key for one environment
+# set DANBORU_APP_SECRET in your shell or CI secret store; never type it into a command
 
 danboru validate metaru/manifest.mjs --strict
 danboru publish metaru/manifest.mjs --dry-run      # needs no key or secret; lists every knob and image it read
@@ -193,7 +348,7 @@ danboru publish metaru/manifest.mjs --env development
 
 Not yet supported, so plan around them: localised text in Layout fields (one language per field today), and a knob that is a bare list of numbers (use a `list` of objects).
 
-`publish` checks the manifest, reads every image, then sends in order: app details, knobs (with Locations, Layouts and shops), missing images, resources, achievements and avatars, moderation restrictions. It prints one line per step and stops at the first refusal. The app key decides the environment; `--env` only stops the publish when the key belongs to another one. More: [publishing](publishing.md).
+`publish` checks the manifest, reads every image, then sends in order: app details and profile (with the store page's media first, production only), knobs (with Locations, Layouts and shops), missing images, resources, achievements and avatars, moderation restrictions. It prints one line per step and stops at the first refusal. The app key decides the environment; `--env` only stops the publish when the key belongs to another one. More: [publishing](publishing.md).
 
 **Check it arrived.** Open the console for that game and environment:
 
@@ -204,13 +359,15 @@ Not yet supported, so plan around them: localised text in Layout fields (one lan
 | shops | Shop layout |
 | resources | Store › Resources, with their images |
 | moderation restrictions | Moderation › Take action lists them for that game |
+| achievements and avatars | Registry › Achievements and Registry › Avatars |
+| store page (production only) | the game's Shing page, and `rpc/network_games_directory` ([section 4c](#4c-app-details-and-store-page-app)) |
 | events | Registry › Events, after the game sent them |
 
 ## Checklist for an agent
 
 1. Read the game's code for what operators should be able to change, where it shows messages, what its shop screen draws, and what a player can receive. List them before writing anything.
 2. Write `metaru/manifest.mjs` with the parts above. Use the game's own words for keys and labels; no placeholder text.
-3. Put one image per resource in `metaru/images/`, exported from the game's own art.
+3. Put one image per resource, achievement and avatar in `metaru/images/`, exported from the game's own art.
 4. Make the code read the values: `get(key, default)` with the same default as the manifest, `getLocation`, `getShop`; report what each store returned (`reportStoreProducts`), and grant a product's contents when your store confirms the purchase.
 5. `danboru validate --strict` until it is clean; `danboru publish --dry-run`.
 6. Ask the owner before publishing to a shared environment; then publish and check the console as above.

@@ -2,6 +2,32 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follow [Semantic Versioning](https://semver.org/); before 1.0.0 a minor version may break. This file covers the web SDK (`@danboru/web-sdk`). The Unity package keeps its own changelog in `unity/com.fujimi.danboru/CHANGELOG.md`.
 
+## [0.7.0] - 2026-11-26
+
+Player sign-in for web games, one set of settings names, and the fixes the first six game integrations asked for.
+
+### Added
+- `@danboru/web-sdk/accounts` (`createAccounts`): player sign-in on the Metaru server with email and password, magic link, Google, Apple, Discord and Microsoft, and guest play; `upgradeGuest` keeps a guest's progress; `methods()` lists only what the server has switched on. After every sign-in it links the player to the game (`link_game`) and, with `client`, calls `setLogin` and `identify` so events are credited; `onChange` fires only after that. Errors are `AccountsError` with a plain sentence. No new dependency. See `docs/accounts.md`.
+  - Every return through the page address uses PKCE, including sign-up confirmation and guest upgrade. `handleRedirect` accepts a return only while this browser holds the sign-in it started and never takes tokens from the address fragment, so a crafted link cannot sign a player in to someone else's account.
+  - A guest who signs in to an existing account (password, magic link, or `signInWithProvider(p, { existingAccount: true })`) keeps its progress through a merge; `mergePrompt` lets the player choose when both hold progress. A failed merge restores the guest; one left unfinished by a closed page is settled on the next load.
+  - Guest upgrade sets the email first. When the server asks to confirm the address it answers `check_email` without sending the password; call `setPassword(password)` after the confirmation return.
+  - A different person signing in without signing out first resets the Danboru client before the new login is set.
+  - Tabs share the session: one refresh at a time (Web Lock when available), a token another tab refreshed is reused, and sign-in or sign-out in another tab is followed (`destroy()` stops listening).
+- `danboru validate --check-online`, and the same check before any upload in `publish`: the store page's `tags` and `platforms` against the server's lists (`rpc/shing_categories`, `rpc/listing_platforms`), naming the allowed keys.
+- `validateManifest` checks the `app` section and `app.listing` (lengths, counts, link hosts, file types), and warns about unknown `app` fields.
+- `NetworkImage.url` on achievement and reward images, built like resource image URLs.
+- Settings names `DANBORU_API_URL`, `DANBORU_API_KEY`, `DANBORU_APP_KEY`, `DANBORU_APP_SECRET` for the CLI and the MCP server; `GJ_API_URL`, `GJ_ENDPOINT`, `GJ_API_KEY`, `GJ_APP_KEY` and `GJ_APP_SECRET` still work as aliases.
+- Docs: `accounts.md`; in `declaring-your-game.md` the `app` fields, achievements and avatars (fields, rule grammar, how rules count, points cap, images, unlock kinds), the player profile, and how to check the published store page.
+
+### Changed
+- `danboru publish` checks the whole manifest, the store page's keys and every file before it writes anything, so a foreseeable refusal leaves no uploaded files behind.
+- `danboru publish` prints `skipped` (not `failed`) for a step it skips, such as store-page media from a non-production key; `--dry-run` lists the store page, achievements, avatars and moderation restrictions with their files.
+- `flush()` counts events sent by a send already in progress (for example one started by a consent change) instead of answering `{ sent: 0 }`.
+- `@danboru/mcp` 0.2.0: `manifest_publish` publishes every section the CLI publishes, through the same code (store-page files are reported as skipped, since only production stores them and the MCP server never writes to production). Requires `@danboru/web-sdk` ^0.7.0.
+
+### Fixed
+- Docs: versions agree (0.7.0); `quickstart.md` uses the published package and the real server; `postgrestRoutes` lists the routes it covers; `Environment` includes `development`; `publishing.md` lists every published section; `security-model.md` explains what rule achievements trust.
+
 ## [0.6.0] - 2026-11-26
 
 Store page: one set of store-page details per game, shared with its Shing page and the Fujimi site.

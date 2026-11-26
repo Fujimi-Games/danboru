@@ -1,6 +1,6 @@
 # Danboru SDK reference
 
-Start with the [README](../README.md). This page covers behavior a game may need to rely on. The source of truth is the Metaru platform contract (sections 12 and 14), kept in the Metaru repository, not in this package.
+Start with the [README](../README.md). This page covers behavior a game may need to rely on.
 
 ## Setup without the settings asset
 
@@ -8,8 +8,12 @@ Start with the [README](../README.md). This page covers behavior a game may need
 
 ## Sign-in
 
-- Players sign in as a guest or with a provider. There is no email sign-in.
-- `link_game` runs after every sign-in (source `signup` for a new account, `login` otherwise).
+- Methods: guest (`SignInAsGuest`), email and password (`SignInWithPassword`, `SignUpWithPassword`), an emailed sign-in link (`SendMagicLink`) and providers (`SignInWithProvider`). Each one works only when the server has it switched on; `Methods()` reads the server's public auth settings (`GET /auth/v1/settings`) and says which. A method that is off fails with "This sign-in method is not switched on."
+- Errors from these methods carry a sentence a player can read in `Message` ("Email or password is wrong."); `Code` stays the server's and `ServerMessage` keeps the server's text for logs.
+- `UpgradeGuest(email, password)` sets the email first, then the password: the server refuses a password on a guest without an email. If the server waits for the address to be confirmed it returns `CheckEmail` with no password set; after confirming, `RefreshAsync`, then `SetPassword`.
+- Providers, emailed links and confirmation links return through the return link with a code (PKCE); finish with `HandleCallback`. The verifier is kept on the device that started the sign-in, so a link opened on another device cannot finish it.
+- `link_game` runs after every sign-in (source `signup` for a new account, `login` otherwise). `LoginId` and `AccountId` stay null, and `Changed` does not fire, until it succeeded. `Current` may already hold the new login during the call.
+- With `Danboru.Init` also started, the runtime follows the account: `SetLogin(LoginId)` runs at `GJ.Init`, at `Danboru.Init` and before `Changed` handlers, and events carry the player's token unless `DanboruOptions.AccessToken` is set. Events queued before the sign-in finished are not credited to the login. A sign-out calls `DanboruClient.Reset()` (new anonymous id and session).
 - Tokens refresh 60 s before expiry and once after a 401. A refresh that fails with 429, a timeout or 5xx keeps the session; only a rejected refresh token signs the player out.
 - Signing out a guest drops the device-bound guest account's session for good.
 - With the settings asset, the return link defaults to one URL scheme per game (the game ID with `_` turned into `-`: `gj-app-xxxxxxxx://auth`), so two installed games never share one.
@@ -46,12 +50,16 @@ Every request sends `X-Client-Info: danboru-unity/<version>`. `link_game` also r
 | `bad_response` | The server answered with something that is not a usable JSON body (for example a captive portal page). |
 | `not_signed_in` | The call needs a session. |
 | `session_changed` | The signed-in account changed during the call; the request was not sent again. |
-| `missing_code`, `no_pending_auth`, `exchange_failed`, `link_failed` | A provider return link that cannot be completed. |
+| `missing_code`, `no_pending_auth`, `exchange_failed`, `link_failed` | A return link (provider, emailed link, confirmation) that cannot be completed. |
+| `provider_disabled` | `SignInWithProvider` or `UpgradeGuest` with a provider the server has not switched on. |
+| `not_guest` | `UpgradeGuest` while signed in to a full account. |
+| `no_return_link` | A sign-in that must come back to the game (provider, `Link`, emailed link) with no `RedirectUrl` set. |
 | `invalid_choice` | `MergePrompt` returned a value other than `existing`, `guest` or `rules`. |
 | `merge_needs_choice` | A merge left unfinished (app killed) needs the player's choice; the guest is restored. |
 | `guest_session_lost`, `rollback_failed` | A merge rollback could not restore the guest (see above). |
 
 ## Testing the SDK
 
-- In the Metaru repository, `danboru/tests` runs the core against a local backend (`dotnet run`).
+- In the Metaru repository, `danboru/tests` runs the core against fakes and a local backend (`dotnet run`).
+- Use PlayMode tests for `Danboru.Init(options)`: it creates a `DontDestroyOnLoad` object, which fails in EditMode. In EditMode, start with `Danboru.Init(options, transport, store)` and `GJ.Init(config, transport, store)`, and drive the runtime with `Danboru.Client.Tick()`.
 - Editor tests in `Tests/Editor` run in a project that lists `com.fujimi.danboru` under `testables`. The live publish test reads `GJ_TEST_APP_KEY`, `GJ_TEST_APP_SECRET` and `GJ_ANON` and is skipped without them.

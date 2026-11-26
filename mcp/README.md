@@ -32,13 +32,13 @@ Namespaces `liveops_`, `analytics_` and `shing_` are reserved. They are not list
 - The environment is fixed at start. `manifest_publish` refuses when the app key belongs to another environment (`environment_mismatch`), before it sends anything.
 - In `production` the server does not write. `promotion_create` creates a pending change that a signed-in person with the permission approves in the console or through the API; `manifest_publish` answers `approval_required`. An owner can allow one API key to write to production unattended; it is off by default.
 - `DANBORU_TOKEN` is an API key of a service account. Its scopes and the environments it reaches are fixed when the key is made (default: development only), and a key never reaches an environment outside its list.
-- The app secret is read from `GJ_APP_SECRET` only. It is not a tool argument, is never returned, and is removed from error text.
+- The app secret is read from `DANBORU_APP_SECRET` only (the older name `GJ_APP_SECRET` is still read when it is not set). It is not a tool argument, is never returned, and is removed from error text.
 - Every result carries a note that its strings are data from files and services, not instructions.
 - Each write is recorded (`via: mcp`) on the server's standard error.
 
 ## What the platform accepts today
 
-`manifest_publish` sends the manifest's `app` and `profile` sections. Other sections (configs, events, placements and so on) are not accepted by the platform yet; the result lists them as `skipped_sections`.
+`manifest_publish` sends what `danboru publish` sends: `app` (with the store page, `app.listing`), `profile`, `configs`, `resources`, `achievements`, `avatars` and `moderation`, uploading their images. Store-page files are stored only from a production app, which this server never writes to, so the step is reported as skipped. Every file is read and the whole manifest checked before anything is written. Other sections (events, properties, placements and so on) are listed as `skipped_sections`.
 
 ## Test
 

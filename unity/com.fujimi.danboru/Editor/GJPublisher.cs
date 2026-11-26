@@ -19,7 +19,7 @@ namespace Fujimi.Danboru.Editor
 
     /// <summary>
     /// Publishes the game details with the app secret. The secret is kept per computer in
-    /// EditorPrefs, never in an asset; CI passes it as GJ_APP_SECRET.
+    /// EditorPrefs, never in an asset; CI passes it as DANBORU_APP_SECRET.
     /// </summary>
     public static class GJPublisher
     {
@@ -255,16 +255,27 @@ namespace Fujimi.Danboru.Editor
 
         static readonly Dictionary<string, (long size, DateTime time, string hash)> HashCache = new Dictionary<string, (long, DateTime, string)>();
 
+        /// <summary>The first of the named environment variables that is set: the DANBORU_* name, then its older aliases.</summary>
+        internal static string Env(params string[] names)
+        {
+            foreach (string n in names)
+            {
+                string v = Environment.GetEnvironmentVariable(n);
+                if (!string.IsNullOrEmpty(v)) return v;
+            }
+            return null;
+        }
+
         static PublishResult Fail(string why) { return new PublishResult { Ok = false, Error = why }; }
 
         /// <summary>
         /// For CI: Unity -batchmode -projectPath . -executeMethod Fujimi.Danboru.Editor.GJPublisher.PublishFromCommandLine
-        /// with GJ_APP_SECRET set, and without -quit: the request completes on the editor loop, then this exits
-        /// with 0 on success or 1 on failure.
+        /// with DANBORU_APP_SECRET set (GJ_APP_SECRET is read as an alias), and without -quit: the request completes on the
+        /// editor loop, then this exits with 0 on success or 1 on failure.
         /// </summary>
         public static void PublishFromCommandLine()
         {
-            var task = Publish(FindSettings(), FindDetails(), Environment.GetEnvironmentVariable("GJ_APP_SECRET"));
+            var task = Publish(FindSettings(), FindDetails(), Env("DANBORU_APP_SECRET", "GJ_APP_SECRET"));
             EditorApplication.CallbackFunction tick = null;
             tick = () =>
             {

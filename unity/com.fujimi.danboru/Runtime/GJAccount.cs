@@ -10,8 +10,18 @@ namespace Fujimi.Danboru
         readonly GJClient c;
         internal GJAccount(GJClient client) { c = client; }
 
-        /// <summary>Signed-in account, or null. LinkedProviders is filled after a sign-in or RefreshAsync.</summary>
+        /// <summary>
+        /// Signed-in account, or null. LinkedProviders is filled after a sign-in or RefreshAsync. During a sign-in call it may already
+        /// hold the new login before the game is linked; read LoginId and AccountId, or wait for Changed, to know the sign-in finished.
+        /// </summary>
         public AccountInfo Current { get { return c.Info; } }
+
+        /// <summary>The login (auth user) id once this game is linked to it, else null. The id DanboruClient.SetLogin takes;
+        /// the Danboru facade passes it on by itself.</summary>
+        public string LoginId { get { return c.Current != null && c.Current.Linked ? c.Current.UserId : null; } }
+
+        /// <summary>This game's studio account id once the game is linked and the account is loaded, else null. Use it as the player id.</summary>
+        public string AccountId { get { return LoginId != null && c.Info != null ? c.Info.AccountId : null; } }
 
         /// <summary>
         /// Asked when a guest signs in to an existing account and both hold progress for an app.
@@ -39,6 +49,194 @@ namespace Fujimi.Danboru
             }
         }
 
+        // ------------------------------------------------------------ sign-in methods
+        /// <summary>
+        /// The sign-in methods the server has switched on, read from its public auth settings. Show only these: a method that is
+        /// off fails with "This sign-in method is not switched on."
+        /// </summary>
+        public async Task<SignInMethods> Methods()
+        {
+            var s = GJJson.Obj(await c.Send("GET", "/auth/v1/settings", null, false));
+            var m = new SignInMethods { SignUp = !On(s, "disable_signup") };
+            var ext = GJJson.Obj(s != null && s.ContainsKey("external") ? s["external"] : null);
+            if (ext == null) return m;
+            foreach (var kv in ext)
+            {
+                if (!(kv.Value is bool) || !(bool)kv.Value) continue;
+                if (kv.Key == "email") m.Password = m.MagicLink = true;
+                else if (kv.Key == "anonymous_users") m.Guest = true;
+                else if (kv.Key != "phone") m.Providers.Add(kv.Key);
+            }
+            return m;
+        }
+
+        static bool On(Dictionary<string, object> d, string key)
+        {
+            object v;
+            return d != null && d.TryGetValue(key, out v) && v is bool && (bool)v;
+        }
+
+        /// <summary>Signs in as a guest on this device (or keeps the current session). Same as SignInGuest.</summary>
+        public async Task<AccountInfo> SignInAsGuest()
+        {
+            try { return await SignInGuest(); }
+            catch (GJException e) { throw Plain(e, false); }
+        }
+
+        /// <summary>
+        /// Signs in with email and password. A guest signing in to an existing account brings its progress along (merge, see MergePrompt).
+        /// Wrong email or password fails with "Email or password is wrong."
+        /// </summary>
+        public async Task<AccountInfo> SignInWithPassword(string email, string password)
+        {
+            try { return await SignInEmail(email, password); }
+            catch (GJException e) { throw Plain(e, true); }
+        }
+
+        /// <summary>
+        /// Creates an account with email and password. SignedIn: the player is signed in. CheckEmail: the server sent a confirmation
+        /// link; the player opens it and the game finishes with HandleCallback (through the return link), or signs in with the password.
+        /// A guest keeps its account and progress (the same as UpgradeGuest(email, password)).
+        /// </summary>
+        public async Task<SignInStatus> SignUpWithPassword(string email, string password)
+        {
+            try { return await SignUp(email, password, null, null); }
+            catch (GJException e) { throw Plain(e, false); }
+        }
+
+        /// <summary>
+        /// Emails a sign-in link. The link opens the game through the return link; finish with HandleCallback. Unknown addresses get a new
+        /// account; a guest's progress is brought along (merge). Needs the studio's email to be deliverable.
+        /// </summary>
+        public async Task SendMagicLink(string email)
+        {
+            try
+            {
+                using var op = c.Op();
+                await c.Ready();
+                string returnLink = ReturnLink();
+                string ticket = c.IsGuest ? await CreateMergeTicket() : null;
+                string verifier = GJPkce.NewVerifier();
+                await c.Send("POST", "/auth/v1/otp?redirect_to=" + returnLink, new Dictionary<string, object>
+                {
+                    { "email", email }, { "create_user", true }, { "data", CreatedVia() },
+                    { "code_challenge", GJPkce.Challenge(verifier) }, { "code_challenge_method", "s256" }
+                }, false);
+                SavePending(verifier, ticket != null ? "merge" : "signin", "email", ticket);
+            }
+            catch (GJException e) { throw Plain(e, false); }
+        }
+
+        /// <summary>
+        /// Opens the provider's sign-in page in the system browser (GJConfig.OpenUrl) and returns its URL. The browser comes back through the
+        /// return link; finish with HandleCallback. A guest links the provider to its own account; when the provider already has an account,
+        /// HandleCallback throws "identity_already_exists": call again with existingAccount: true to sign in to it and merge.
+        /// </summary>
+        public async Task<string> SignInWithProvider(string providerKey, bool existingAccount = false)
+        {
+            try
+            {
+                await RequireProvider(providerKey);
+                string url = await SignInProvider(providerKey, existingAccount);
+                Open(url);
+                return url;
+            }
+            catch (GJException e) { throw Plain(e, false); }
+        }
+
+        /// <summary>
+        /// Turns the signed-in guest into a full account with email and password; the account, its id and its progress stay.
+        /// CheckEmail: the server sent a confirmation link and the password is not set yet (the server allows a password only once the guest
+        /// has a confirmed email); after the player confirms, call RefreshAsync, then SetPassword.
+        /// </summary>
+        public async Task<SignInStatus> UpgradeGuest(string email, string password)
+        {
+            try
+            {
+                using var op = c.Op();
+                await c.Ready();
+                if (!c.IsGuest) throw new GJException("not_guest", "Only a guest account can be upgraded.");
+                if (await Upgrade(email, password) == SignInStatus.CheckEmail) return SignInStatus.CheckEmail;
+                await Finish("signup");
+                return SignInStatus.SignedIn;
+            }
+            catch (GJException e) { throw Plain(e, false); }
+        }
+
+        /// <summary>
+        /// Turns the signed-in guest into a full account by linking a provider: opens its sign-in page (GJConfig.OpenUrl) and returns the URL.
+        /// Finish with HandleCallback. When the provider already has an account, HandleCallback throws "identity_already_exists".
+        /// </summary>
+        public async Task<string> UpgradeGuest(string providerKey)
+        {
+            try
+            {
+                using var op = c.Op();
+                await c.Ready();
+                if (!c.IsGuest) throw new GJException("not_guest", "Only a guest account can be upgraded.");
+                await RequireProvider(providerKey);
+                string url = await StartLink(providerKey);
+                Open(url);
+                return url;
+            }
+            catch (GJException e) { throw Plain(e, false); }
+        }
+
+        async Task RequireProvider(string providerKey)
+        {
+            var m = await Methods();
+            if (string.IsNullOrEmpty(providerKey) || !m.Providers.Contains(providerKey))
+                throw new GJException("provider_disabled", NotSwitchedOn);
+        }
+
+        void Open(string url) { if (c.Config.OpenUrl != null) c.Config.OpenUrl(url); }
+
+        /// <summary>The return link, escaped for a query; a GJException when none is set (a sign-in could not come back to the game).</summary>
+        string ReturnLink()
+        {
+            if (string.IsNullOrWhiteSpace(c.Config.RedirectUrl))
+                throw new GJException("no_return_link", "No return link is set, so this sign-in cannot come back to the game. Set GJConfig.RedirectUrl (Project Settings > Danboru).");
+            return Uri.EscapeDataString(c.Config.RedirectUrl);
+        }
+
+        string RedirectQuery()
+        {
+            return string.IsNullOrEmpty(c.Config.RedirectUrl) ? "" : "?redirect_to=" + Uri.EscapeDataString(c.Config.RedirectUrl);
+        }
+
+        Dictionary<string, object> CreatedVia() { return new Dictionary<string, object> { { "created_via", "app:" + c.Config.AppKey } }; }
+
+        const string NotSwitchedOn = "This sign-in method is not switched on.";
+
+        static bool Has(GJException e, string part) { return e.Message.IndexOf(part, StringComparison.OrdinalIgnoreCase) >= 0; }
+
+        /// <summary>The same error with a message a player can read; the Code stays the server's and the server's text moves to ServerMessage.</summary>
+        static GJException Plain(GJException e, bool passwordGrant)
+        {
+            if (e.RollbackError != null) return e;
+            string msg = null;
+            switch (e.Code)
+            {
+                case "invalid_credentials": msg = "Email or password is wrong."; break;
+                case "invalid_grant": if (passwordGrant) msg = "Email or password is wrong."; break;
+                case "email_not_confirmed": msg = "Confirm your email address first: open the link we sent."; break;
+                case "user_already_exists": case "email_exists": msg = "An account with this email already exists. Sign in instead."; break;
+                case "weak_password": msg = "This password is too weak. Use a longer one with letters, digits and symbols."; break;
+                case "email_address_invalid": msg = "This email address is not valid."; break;
+                case "over_email_send_rate_limit": case "over_request_rate_limit": msg = "Too many attempts. Wait a minute, then try again."; break;
+                case "email_provider_disabled": case "anonymous_provider_disabled": case "provider_disabled": case "signup_disabled": case "otp_disabled":
+                    msg = NotSwitchedOn; break;
+                case "validation_failed":
+                    if (Has(e, "provider")) msg = NotSwitchedOn;
+                    else if (Has(e, "anonymous")) msg = "Add an email address first: a guest cannot have a password without one.";
+                    else if (Has(e, "validate email") || Has(e, "invalid format")) msg = "This email address is not valid.";
+                    break;
+            }
+            if (msg == null && e.HttpStatus >= 500 && e.Message.IndexOf("sending", StringComparison.OrdinalIgnoreCase) >= 0)
+                msg = "The email could not be sent. Try again later.";
+            return msg == null ? e : new GJException(e.Code, msg, e.HttpStatus) { ServerMessage = e.Message };
+        }
+
         // ------------------------------------------------------------ guest
         public async Task<AccountInfo> SignInGuest()
         {
@@ -47,8 +245,7 @@ namespace Fujimi.Danboru
             string source = "login";
             if (!c.HasSession)
             {
-                var data = new Dictionary<string, object> { { "created_via", "app:" + c.Config.AppKey } };
-                c.AdoptSession(await c.Send("POST", "/auth/v1/signup", new Dictionary<string, object> { { "data", data } }, false));
+                c.AdoptSession(await c.Send("POST", "/auth/v1/signup", new Dictionary<string, object> { { "data", CreatedVia() } }, false));
                 source = "signup";
             }
             return await Finish(source);
@@ -71,31 +268,75 @@ namespace Fujimi.Danboru
             return new Dictionary<string, object> { { "p_app_key", c.Config.AppKey }, { "p_country", country }, { "p_age_band", ageBand } };
         }
 
-        // ------------------------------------------------------------ email (internal)
-        // Not public API: players sign in as a guest or with a provider. Kept as the test seam
-        // for the merge flow it shares with providers, and for local development.
+        // ------------------------------------------------------------ email and password (core)
+        // SignUpEmail and SignInEmail keep the error messages of the server; the public methods above give plain ones.
         internal async Task<AccountInfo> SignUpEmail(string email, string password, string country = null, string ageBand = null)
+        {
+            if (await SignUp(email, password, country, ageBand) == SignInStatus.CheckEmail)
+                throw new GJException("email_confirmation_required", "Account created; confirm the email address, then sign in.");
+            return Current;
+        }
+
+        async Task<SignInStatus> SignUp(string email, string password, string country, string ageBand)
         {
             using var op = c.Op();
             await c.Ready();
             if (c.IsGuest)
             {
                 // New identity: convert the guest in place so progress stays on the same account.
-                await c.Send("PUT", "/auth/v1/user", new Dictionary<string, object> { { "email", email }, { "password", password } });
-                c.AdoptSession(await c.Send("POST", "/auth/v1/token?grant_type=refresh_token",
-                    new Dictionary<string, object> { { "refresh_token", c.Current.Refresh } }, false)); // new claims
+                if (await Upgrade(email, password) == SignInStatus.CheckEmail) return SignInStatus.CheckEmail;
             }
             else
             {
-                var data = new Dictionary<string, object> { { "created_via", "app:" + c.Config.AppKey } };
-                object r = await c.Send("POST", "/auth/v1/signup", new Dictionary<string, object>
-                    { { "email", email }, { "password", password }, { "data", data } }, false);
+                string verifier = GJPkce.NewVerifier();
+                object r = await c.Send("POST", "/auth/v1/signup" + RedirectQuery(), new Dictionary<string, object>
+                {
+                    { "email", email }, { "password", password }, { "data", CreatedVia() },
+                    { "code_challenge", GJPkce.Challenge(verifier) }, { "code_challenge_method", "s256" }
+                }, false);
                 if (c.AdoptSession(r) == null)
-                    throw new GJException("email_confirmation_required", "Account created; confirm the email address, then sign in.");
+                {
+                    SavePending(verifier, "signin", "email", null);   // the confirmation link returns with a code
+                    return SignInStatus.CheckEmail;
+                }
             }
             await Finish("signup");
             if (country != null || ageBand != null) ApplyAccount(await c.Rpc("update_my_account", AgeArgs(country, ageBand)));
-            return Current;
+            return SignInStatus.SignedIn;
+        }
+
+        /// <summary>
+        /// Adds email and password to the signed-in guest, in two steps: the server refuses a password on a guest that has no email yet.
+        /// CheckEmail when the server waits for the address to be confirmed; the password is not set then (SetPassword after confirming).
+        /// </summary>
+        async Task<SignInStatus> Upgrade(string email, string password)
+        {
+            var user = GJJson.Obj(await c.Send("PUT", "/auth/v1/user" + RedirectQuery(), new Dictionary<string, object> { { "email", email } }));
+            if (!string.Equals(GJJson.Str(user, "email"), email, StringComparison.OrdinalIgnoreCase))
+                return SignInStatus.CheckEmail;   // the address waits in new_email until the player opens the link
+            await c.Send("PUT", "/auth/v1/user", new Dictionary<string, object> { { "password", password } });
+            c.AdoptSession(await c.Send("POST", "/auth/v1/token?grant_type=refresh_token",
+                new Dictionary<string, object> { { "refresh_token", c.Current.Refresh } }, false)); // new claims
+            return SignInStatus.SignedIn;
+        }
+
+        /// <summary>
+        /// Sets or changes the signed-in player's password. Use it after UpgradeGuest returned CheckEmail and the player confirmed the address
+        /// (call RefreshAsync first). The server refuses it on a guest without an email.
+        /// </summary>
+        public async Task SetPassword(string password)
+        {
+            try
+            {
+                using var op = c.Op();
+                await c.Ready();
+                if (!c.HasSession) throw new GJException("not_signed_in", "No active session.");
+                await c.Send("PUT", "/auth/v1/user", new Dictionary<string, object> { { "password", password } });
+                c.AdoptSession(await c.Send("POST", "/auth/v1/token?grant_type=refresh_token",
+                    new Dictionary<string, object> { { "refresh_token", c.Current.Refresh } }, false)); // new claims
+                await Reload();
+            }
+            catch (GJException e) { throw Plain(e, false); }
         }
 
         internal async Task<AccountInfo> SignInEmail(string email, string password)
@@ -153,7 +394,7 @@ namespace Fujimi.Danboru
         {
             string verifier = GJPkce.NewVerifier();
             string path = "/auth/v1/user/identities/authorize?provider=" + Uri.EscapeDataString(providerKey)
-                + "&redirect_to=" + Uri.EscapeDataString(c.Config.RedirectUrl)
+                + "&redirect_to=" + ReturnLink()
                 + "&code_challenge=" + GJPkce.Challenge(verifier) + "&code_challenge_method=s256&skip_http_redirect=true";
             string url = GJJson.Str(await c.Send("GET", path, null), "url");
             if (url == null) throw new GJException("link_failed", "The server returned no authorize URL.");
@@ -163,10 +404,11 @@ namespace Fujimi.Danboru
 
         string BeginPkce(string providerKey, string mode, string ticket, string authorizePath)
         {
+            string returnLink = ReturnLink();
             string verifier = GJPkce.NewVerifier();
             SavePending(verifier, mode, providerKey, ticket);
             return c.Config.ApiUrl.TrimEnd('/') + authorizePath
-                + "&redirect_to=" + Uri.EscapeDataString(c.Config.RedirectUrl)
+                + "&redirect_to=" + returnLink
                 + "&code_challenge=" + GJPkce.Challenge(verifier) + "&code_challenge_method=s256";
         }
 
@@ -317,6 +559,7 @@ namespace Fujimi.Danboru
         async Task<AccountInfo> Finish(string source)
         {
             await c.Rpc("link_game", new Dictionary<string, object> { { "p_app_key", c.Config.AppKey }, { "p_source", source }, { "p_client", ClientDetails() } });
+            if (c.Current != null) { c.Current.Linked = true; c.Persist(); }
             await Reload();
             return Current;
         }
@@ -396,6 +639,7 @@ namespace Fujimi.Danboru
                 catch (GJException) { /* best effort: the session is dropped locally below either way */ }
             }
             c.AdoptSession(fresh);
+            c.Current.Linked = guest.Linked;               // the guest was linked to this game before the merge began
             c.RestoreSession(c.Current);
             ClearMerge();
         }

@@ -1,7 +1,7 @@
 {
   "name": "com.fujimi.danboru",
   "displayName": "Danboru SDK",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "unity": "2021.3",
   "description": "Live ops for your game from Metaru: consent, analytics events with an offline queue, remote settings, Locations (messages and banners), shops and live events; plus optional player accounts (guest play, provider sign-in, merge, profile). No game vocabulary inside: everything comes from your manifest.",
   "keywords": ["danboru", "live-ops", "analytics", "remote-config", "consent", "account"],

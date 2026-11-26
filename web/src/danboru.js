@@ -10,7 +10,7 @@ import {
 } from "./manifest.js";
 
 export { fetchTransport, postgrestRoutes, mockTransport, toMockManifest, validateManifest, checkValue, validateGuardrails, hashManifest };
-export const SDK_VERSION = "0.6.0";
+export const SDK_VERSION = "0.7.0";
 
 const CONSENT_STATES = ["granted", "denied", "withdrawn", "objected", "unset"];
 const PROGRESS_STATUSES = ["start", "complete", "fail"];
@@ -270,7 +270,8 @@ export function createDanboru(host) {
   function flush(fo) {
     if (!opts || !transport) return Promise.resolve({ sent: 0 });
     if (S.flushTimer) { clearT(S.flushTimer); S.flushTimer = null; }
-    if (S.inFlight) return S.flight.then(() => flush(fo));   /* one request at a time; a caller waits for the current one */
+    /* one request at a time: a caller waits for the current one (started by a timer or a consent change), and its count includes those events */
+    if (S.inFlight) return S.flight.then((a) => flush(fo).then((b) => ({ sent: ((a && a.sent) || 0) + b.sent })));
     if (!online()) return Promise.resolve({ sent: 0 });
     S.inFlight = true;
     S.flight = doFlush(!!(fo && fo.keepalive));
@@ -673,8 +674,9 @@ export function createDanboru(host) {
     if (userId !== null && (typeof userId !== "string" || !/^[0-9a-f-]{36}$/i.test(userId))) { warn("bad_login", "setLogin needs the signed-in user's id (a UUID) or null."); return; }
     S.login = userId;
   }
-  const achievementsList = () => networkCall("achievements_list", {}, "achievements.list()");
-  const rewardsPending = () => networkCall("rewards_pending", {}, "rewards.pending()");
+  /* each image ({sha256, path, ...}) gains the url the game loads it from, as resource and library images do */
+  const achievementsList = () => networkCall("achievements_list", {}, "achievements.list()").then((r) => (r ? addUrls(r, assetBase()) : r));
+  const rewardsPending = () => networkCall("rewards_pending", {}, "rewards.pending()").then((r) => (r ? addUrls(r, assetBase()) : r));
   /* rewards.claim(grantId): call it after the game has granted the reward its own way; a second claim of the same reward is refused */
   async function rewardsClaim(grantId) {
     if (typeof grantId !== "string" || !grantId) { warn("bad_grant_id", "rewards.claim needs the grant_id from rewards.pending()."); return { ok: false }; }

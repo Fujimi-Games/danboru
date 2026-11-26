@@ -7,7 +7,9 @@ namespace Fujimi.Danboru
 {
     /// <summary>
     /// Static entry point for the runtime: Danboru.Init(options), then Track, Get, GetLocation, GetShop, GetBundles.
-    /// Accounts stay on GJ (GJ.Init, GJ.Account); a game that needs no accounts uses Danboru alone.
+    /// Accounts live on GJ (GJ.Init, GJ.Account); the sign-in calls are also here. With both started, the runtime follows the
+    /// signed-in player by itself: SetLogin before Account.Changed handlers run, and the player's token on requests
+    /// (unless DanboruOptions.AccessToken is set). A game that needs no accounts uses Danboru alone.
     /// </summary>
     public static class Danboru
     {
@@ -20,6 +22,7 @@ namespace Fujimi.Danboru
         public static DanboruClient Init(DanboruOptions options)
         {
             if (client != null) { UnityEngine.Debug.LogWarning("Danboru.Init was already called; the second call is ignored."); return client; }
+            options = FollowAccounts(options);   // a copy: the caller's options are not changed
             if (string.IsNullOrEmpty(options.Platform) || options.Platform == "unknown") options.Platform = PlatformOf(UnityEngine.Application.platform);
             if (string.IsNullOrEmpty(options.AppVersion)) options.AppVersion = UnityEngine.Application.version;
             if (string.IsNullOrEmpty(options.Store)) options.Store = UnityEngine.Application.platform == UnityEngine.RuntimePlatform.IPhonePlayer ? "app_store" : UnityEngine.Application.platform == UnityEngine.RuntimePlatform.Android ? "google_play" : null;
@@ -27,6 +30,7 @@ namespace Fujimi.Danboru
             if (options.OnWarning == null) options.OnWarning = (code, msg) => UnityEngine.Debug.LogWarning("Danboru " + code + ": " + msg);
             var store = new FileSessionStore(Path.Combine(UnityEngine.Application.persistentDataPath, "danboru-" + options.AppKey + ".json")) { OnError = e => UnityEngine.Debug.LogWarning("Danboru could not save its data: " + e.Message) };
             client = new DanboruClient(options, new UnityWebRequestTransport(), store);
+            FollowAccount(GJ.Instance);
             var go = new UnityEngine.GameObject("Danboru");
             UnityEngine.Object.DontDestroyOnLoad(go);
             go.hideFlags = UnityEngine.HideFlags.HideInHierarchy;
@@ -62,15 +66,44 @@ namespace Fujimi.Danboru
         /// <summary>Starts the runtime with a custom transport and store (tests, non-Unity hosts). Drive it with Client.Tick().</summary>
         public static DanboruClient Init(DanboruOptions options, IHttpTransport transport, ISessionStore store, IDanboruClock clock = null)
         {
+            options = FollowAccounts(options);
+            followed = null;
             client = new DanboruClient(options, transport, store, clock);
+            FollowAccount(GJ.Instance);
             return client;
         }
+
+        // Returns a copy of the options. Without a token source of its own, the copy sends the GJ player's token (when GJ is started and
+        // someone is signed in), so events and network calls are credited to the login.
+        static DanboruOptions FollowAccounts(DanboruOptions options)
+        {
+            if (options == null) return null;
+            options = options.Copy();
+            if (options.AccessToken == null)
+                options.AccessToken = () => GJ.Instance != null ? GJ.Instance.AccessTokenAsync() : Task.FromResult<string>(null);
+            return options;
+        }
+
+        static string followed;   // the login last passed to the runtime
+
+        /// <summary>
+        /// Passes the GJ client's linked login to the runtime. Called on GJ.Init, Danboru.Init and before Account.Changed handlers run.
+        /// A sign-out resets the runtime (new anonymous id), so the next person on the device is not joined to the last one.
+        /// </summary>
+        internal static void FollowAccount(GJClient accounts)
+        {
+            if (client == null || accounts == null || accounts != GJ.Instance) return;
+            string login = accounts.Account.LoginId;
+            if (login == null && followed != null) client.Reset();
+            else client.SetLogin(login);
+            followed = login;
+        }
         /// <summary>Forgets the client (tests).</summary>
-        public static void Shutdown() { client = null; }
+        public static void Shutdown() { client = null; followed = null; }
 #if UNITY_5_3_OR_NEWER
         // Enter Play Mode without a domain reload keeps statics: forget the client of the previous play, whose runner is gone
         [UnityEngine.RuntimeInitializeOnLoadMethod(UnityEngine.RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void ResetOnPlay() { client = null; UnityEngine.Application.logMessageReceived -= OnLog; }
+        static void ResetOnPlay() { client = null; followed = null; UnityEngine.Application.logMessageReceived -= OnLog; }
 #endif
 
         public static string Track(string key, IDictionary<string, object> properties = null, string purpose = null) { return Client.Track(key, properties, purpose); }
@@ -92,6 +125,29 @@ namespace Fujimi.Danboru
         public static void Register(string key, object value) { Client.Register(key, value); }
         public static void Unregister(string key) { Client.Unregister(key); }
         public static string TrackCrash(string exceptionType, string message, string stackTrace, bool fatal = false) { return Client.TrackCrash(exceptionType, message, stackTrace, fatal); }
+        /// <summary>The login events are credited to. Called for you when GJ is started; call it yourself only with another account system.</summary>
+        public static void SetLogin(string userId) { Client.SetLogin(userId); }
+        /// <summary>This game's achievements with the signed-in player's progress, or null when the call failed.</summary>
+        public static Task<List<object>> AchievementsList() { return Client.AchievementsList(); }
+
+        // ------------------------------------------------------------ accounts (GJ.Account; needs GJ.Init)
+        /// <summary>The sign-in methods the server has switched on.</summary>
+        public static Task<SignInMethods> Methods() { return GJ.Account.Methods(); }
+        public static Task<AccountInfo> SignInAsGuest() { return GJ.Account.SignInAsGuest(); }
+        public static Task<AccountInfo> SignInWithPassword(string email, string password) { return GJ.Account.SignInWithPassword(email, password); }
+        public static Task<SignInStatus> SignUpWithPassword(string email, string password) { return GJ.Account.SignUpWithPassword(email, password); }
+        public static Task SendMagicLink(string email) { return GJ.Account.SendMagicLink(email); }
+        public static Task<string> SignInWithProvider(string providerKey, bool existingAccount = false) { return GJ.Account.SignInWithProvider(providerKey, existingAccount); }
+        public static Task<SignInStatus> UpgradeGuest(string email, string password) { return GJ.Account.UpgradeGuest(email, password); }
+        public static Task<string> UpgradeGuest(string providerKey) { return GJ.Account.UpgradeGuest(providerKey); }
+        public static Task SetPassword(string password) { return GJ.Account.SetPassword(password); }
+        /// <summary>Finishes a provider, magic-link or confirmation return: pass the URL that opened the game.</summary>
+        public static Task<AccountInfo> HandleCallback(string callbackUrl) { return GJ.Account.HandleCallback(callbackUrl); }
+        public static Task SignOut() { return GJ.Account.SignOut(); }
+        /// <summary>The linked login id, or null (signed out, or GJ not started).</summary>
+        public static string LoginId { get { return GJ.IsInitialized ? GJ.Account.LoginId : null; } }
+        /// <summary>This game's studio account id, or null.</summary>
+        public static string AccountId { get { return GJ.IsInitialized ? GJ.Account.AccountId : null; } }
     }
 
     /// <summary>Keeps key/value strings in one JSON file (Unity: under Application.persistentDataPath). Writes are atomic (temp file, then move).</summary>

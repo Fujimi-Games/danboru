@@ -29,6 +29,22 @@ assert.equal(Danboru.get("points", 10), 25);
 
 The game declares its knobs in a manifest (`danboru init`), checks and publishes it from a developer machine or CI, and reads values with a coded default. The web tool never defines a knob; it only schedules values inside the limits the game declared.
 
+## Player sign-in (optional)
+
+A separate entry, so a game that does not sign players in does not load it:
+
+```js
+// no-doctest: needs a Metaru server
+import Danboru from "@danboru/web-sdk";
+import { createAccounts } from "@danboru/web-sdk/accounts";
+
+const accounts = createAccounts({ apiUrl, apiKey, appKey, client: Danboru });   // keeps setLogin and identify in step
+await accounts.handleRedirect();                     // on every page load: finishes a provider or emailed-link return
+const { guest, providers } = await accounts.methods();   // only what the server has switched on
+if (guest && !accounts.current()) await accounts.signInAsGuest();
+accounts.onChange((player) => { /* fires after the game is linked to the account */ });
+```
+
 ## CLI
 
 ```bash
@@ -40,7 +56,7 @@ danboru hash manifest.mjs                 # the idempotency hash
 danboru publish manifest.mjs --dry-run    # what would be sent; the backend is not built yet
 ```
 
-See [cli](../docs/cli.md). The app secret is read from `GJ_APP_SECRET` only and never from an argument.
+See [cli](../docs/cli.md). The app secret is read from `DANBORU_APP_SECRET` only (the older `GJ_APP_SECRET` still works) and never from an argument.
 
 ## Contents of the package
 

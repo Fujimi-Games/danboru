@@ -255,7 +255,7 @@ export function generateTypes(manifest, options) {
 /* ------------------------------------------------------------ init scaffold */
 export const SCAFFOLD_MJS = `// Metaru manifest. The GAME declares what is configurable; the web tool only schedules values inside these limits.
 // Validate:  danboru validate manifest.mjs      Types:  danboru types manifest.mjs -o danboru.d.ts
-// Publish:   GJ_APP_KEY=... GJ_APP_SECRET=... danboru publish manifest.mjs --endpoint https://...   (never put the secret in a build)
+// Publish:   DANBORU_APP_KEY=... DANBORU_APP_SECRET=... danboru publish manifest.mjs --endpoint https://...   (never put the secret in a build)
 // Replace every placeholder below with your own names. Delete what you do not need.
 
 export default {

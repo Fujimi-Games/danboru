@@ -455,7 +455,9 @@ export interface DanboruClient {
   stats(): Stats;
 }
 
-export interface NetworkImage { sha256: string; path: string; width: number; height: number }
+export interface NetworkImage { sha256: string; path: string; width: number; height: number;
+  /** where to load the image from: the API address + /storage/v1/object/public/overlay-assets/ + path (or init's assetBaseUrl + path); null when neither is known */
+  url: string | null }
 /** One achievement as achievements.list() returns it. A hidden achievement has no name or description until unlocked. */
 export interface AchievementState {
   key: string; display_name: string | null; description: string | null; hidden: boolean; points: number; check: "server" | "rule";

@@ -48,7 +48,7 @@ Danboru.init({ apiKey, environment: "staging", endpoint, debug: true, onError: (
 |---|---|
 | `Cannot load manifest.mjs` | The module throws or has a syntax error; run it with `node` to see the stack. |
 | `must export the manifest object as its default export` | Add `export default { ... }` (or `export const manifest`). |
-| `--secret is not accepted` | Set `GJ_APP_SECRET` in the environment. |
+| `--secret is not accepted` | Set `DANBORU_APP_SECRET` in the environment. |
 | `Could not reach ...` (exit 3) | The backend is not built yet, or the URL is wrong. Use `--dry-run`. |
 | `Not published: the manifest has N error(s)` | Run `danboru validate`. |
 

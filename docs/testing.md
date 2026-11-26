@@ -114,3 +114,7 @@ Type generation means a typo in a key or a wrong default type is a compile error
 ## The console mock
 
 Metaru's own console has a browser mock that runs on **simulated players and simulated data**. It is part of the Metaru platform, not of this package, and is not needed to test a game: use `mockTransport` (above) for your own tests. Nothing the mock shows tells you anything about real players, real delivery latency or a real server.
+
+## Unity tests
+
+`Danboru.Init(options)` creates a `GameObject` kept across scenes (`DontDestroyOnLoad`), which Unity allows only in Play Mode, so it fails in an Edit Mode test. Test in Play Mode, or call `Danboru.Init(options, transport, store)` with your own transport and session store, which creates no `GameObject`; drive it with `Client.Tick()`.

@@ -1,6 +1,6 @@
 # Danboru SDK for Unity
 
-Live ops for your game from Metaru (`Danboru`, below in [Live ops](#live-ops)): consent, analytics events, remote settings, Locations, shops and live events. Optional player accounts (`GJ`): guest play, sign-in with the providers your Metaru server has enabled, guest-to-account merge, and the player's profile for your game. Your game's name, icon, platforms and profile fields are published from the Unity Editor, never from players' devices; what the console may change is declared in your manifest and published with `danboru publish` ([declaring-your-game](../../docs/declaring-your-game.md)).
+Live ops for your game from Metaru (`Danboru`, below in [Live ops](#live-ops)): consent, analytics events, remote settings, Locations, shops and live events. Optional player accounts (`GJ`): guest play, email and password, an emailed sign-in link, sign-in with the providers your Metaru server has switched on, guest-to-account merge, and the player's profile for your game. Your game's name, icon, platforms and profile fields are published from the Unity Editor, never from players' devices; what the console may change is declared in your manifest and published with `danboru publish` ([declaring-your-game](../../docs/declaring-your-game.md)).
 
 - Package `com.fujimi.danboru`, assembly `FujimiDanboru`, namespace `Fujimi.Danboru`.
 - Declared minimum Unity 2021.3. Accounts tested on Unity 6000.3; the live-ops runtime compiled and sent events from Unity 6000.6 in batch mode (2026-11-24). Older versions are not tested.
@@ -14,10 +14,23 @@ Live ops for your game from Metaru (`Danboru`, below in [Live ops](#live-ops)): 
 openupm add com.fujimi.danboru
 ```
 
+**From OpenUPM without the CLI**: add the registry and the package to `Packages/manifest.json`:
+
+```json
+{
+  "scopedRegistries": [
+    { "name": "OpenUPM", "url": "https://package.openupm.com", "scopes": ["com.fujimi.danboru"] }
+  ],
+  "dependencies": {
+    "com.fujimi.danboru": "0.7.0"
+  }
+}
+```
+
 **From Git** (Window > Package Manager > + > Add package from git URL):
 
 ```
-https://github.com/Fujimi-Games/danboru.git?path=/unity/com.fujimi.danboru#com.fujimi.danboru/0.5.1
+https://github.com/Fujimi-Games/danboru.git?path=/unity/com.fujimi.danboru#com.fujimi.danboru/0.7.0
 ```
 
 `?path=` must come before `#`. Pin a release tag (`com.fujimi.danboru/<version>`) so every machine gets the same version. Needs Git 2.14 or later on the PATH.
@@ -49,7 +62,20 @@ The app secret is shown once when the game is created; if it is lost, the operat
    - Android: turn on Player Settings > Publishing Settings > **Custom Main Manifest** (this creates `Assets/Plugins/Android/AndroidManifest.xml`), then copy the intent filter shown into it.
    - Server: ask your operator to add the return link to the allowed redirect list. Copy it exactly as Setup checks shows it (by default the game ID with `_` turned into `-`, for example `gj-app-xxxxxxxx://auth`). Provider sign-in does not return to the game until this is done.
 
-## 4. Code
+## 4. Sign-in: what is ready
+
+| Method | Call | Shown when |
+|---|---|---|
+| Guest | `SignInAsGuest()` | `Methods().Guest` (on today) |
+| Email and password | `SignInWithPassword`, `SignUpWithPassword` | `Methods().Password` (on today) |
+| Emailed sign-in link | `SendMagicLink(email)` | `Methods().MagicLink` (on today), and only once your studio's email can reach players |
+| Google, Apple, Discord, Microsoft (`azure`) | `SignInWithProvider(key)` | the key is in `Methods().Providers` (none yet: each appears once the server switches it on) |
+| Keep a guest's progress | `UpgradeGuest(email, password)` or `UpgradeGuest(providerKey)` | the player is a guest |
+| Add or change a password | `SetPassword(password)` | signed in with a confirmed email (after `UpgradeGuest` returned `CheckEmail` and the player confirmed) |
+
+Build the sign-in screen from `Methods()`, not from a fixed list: a method appears in a build already shipped as soon as the server switches it on. Until the server's email can reach every address, emailed links and confirmation mails reach only addresses it is allowed to send to; keep guest and password sign-in as the default paths.
+
+## 5. Code
 
 ```csharp
 using System;
@@ -61,15 +87,25 @@ catch (InvalidOperationException e) { ShowSetupError(e.Message); return; }   // 
 GJ.Account.Changed += info => RefreshAccountUI(info);     // null = signed out; see "Account.Changed" below
 RefreshAccountUI(GJ.Account.Current);                     // the account restored at start (no event for it)
 
-await GJ.Account.SignInGuest();                           // play now, sign in later
+var methods = await GJ.Account.Methods();                 // what the server has switched on: build the screen from this
+await GJ.Account.SignInAsGuest();                         // play now, sign in later
 
-// Signed out: sign in with a provider. Guest: links the provider to the guest's account.
-Application.OpenURL(await GJ.Account.SignInProvider("<provider key>"));
-// A full (non-guest) account adds another provider with Link; SignInProvider would switch accounts.
+// Email and password. A guest signing in to an existing account brings its progress along (merge).
+await GJ.Account.SignInWithPassword(email, password);
+if (await GJ.Account.SignUpWithPassword(email, password) == SignInStatus.CheckEmail) ShowCheckYourEmail();
+await GJ.Account.SendMagicLink(email);                    // the emailed link opens the game through the return link
+
+// Providers open the system browser and come back through the return link. A guest links the provider to its account.
+await GJ.Account.SignInWithProvider("<provider key>");    // a key from methods.Providers
+// A guest becomes a full account, same id and progress:
+if (await GJ.Account.UpgradeGuest(email, password) == SignInStatus.CheckEmail) ShowCheckYourEmail();   // or UpgradeGuest("<provider key>")
+// CheckEmail: the password is not set yet (a guest needs a confirmed email first). After the player confirms:
+//   await GJ.Account.RefreshAsync(); await GJ.Account.SetPassword(password);
+// A full (non-guest) account adds another provider with Link; signing in with it would switch accounts.
 Application.OpenURL(await GJ.Account.Link("<provider key>"));
 
-// The browser returns to the game through the return link, while running (deepLinkActivated)
-// or as a cold start (Application.absoluteURL). Handle only links that start with your return link:
+// Provider sign-in, emailed links and confirmation links return to the game through the return link, while running
+// (deepLinkActivated) or as a cold start (Application.absoluteURL). Handle only links that start with your return link:
 async void OnReturnLink(string url)
 {
     if (!url.StartsWith(GJ.Client.Config.RedirectUrl, StringComparison.OrdinalIgnoreCase)) return;
@@ -81,7 +117,7 @@ if (!string.IsNullOrEmpty(Application.absoluteURL)) OnReturnLink(Application.abs
 
 // The provider already has its own account? HandleCallback throws GJException with Code "identity_already_exists".
 // Offer the player to sign in to that account and bring the guest's progress along:
-Application.OpenURL(await GJ.Account.SignInProvider("<provider key>", existingAccount: true));
+await GJ.Account.SignInWithProvider("<provider key>", existingAccount: true);
 // If both accounts hold progress for a game, GJ.Account.MergePrompt (optional) lets the player choose per game
 // ("existing", "guest" or "rules"); without it, the merge rules you published apply.
 
@@ -93,17 +129,22 @@ await GJ.Account.SignOut();
 ```
 
 - Calls fail with `GJException` (`Code`, `Message`, `HttpStatus`). `GJ.Init()` throws `InvalidOperationException` when settings are missing, and so does using `GJ.Account` before `Init`. Wrap calls from UI buttons in `try`/`catch`.
-- `Account.Changed` fires at the end of an SDK call when the signed-in account or its status changed (sign-in, merge, sign-out, a session the server stopped accepting). Adding a provider to the same account changes neither, so read `GJ.Account.Current` after `HandleCallback`.
+- `Account.Changed` fires at the end of an SDK call when the signed-in account or its status changed (sign-in, merge, sign-out, a session the server stopped accepting), and only after the game is linked to the login. Adding a provider to the same account changes neither, so read `GJ.Account.Current` after `HandleCallback`.
+- `GJ.Account.LoginId` (the login) and `GJ.Account.AccountId` (this game's player id) are null until a sign-in has finished. `Current` can hold the new login a moment earlier, while the call runs; do not use it to decide that the player is signed in.
+- Errors from the sign-in methods carry a sentence you can show (`e.Message`, for example "Email or password is wrong."); `e.Code` is the server's code and `e.ServerMessage` the server's own text, for your logs only.
+- The same calls are on the static `Danboru` class (`Danboru.SignInWithPassword(...)`, `Danboru.Methods()`, `Danboru.LoginId`, ...) once `GJ.Init` has run.
+
+**Events and achievements credited to the player.** When both `GJ.Init` and `Danboru.Init` run, the runtime follows the account by itself: it calls `SetLogin(LoginId)` at start and on every sign-in before your `Account.Changed` handlers run, and it sends the player's token on events and network calls unless you set `DanboruOptions.AccessToken` (new in 0.7.0: a 0.6.0 game that starts both now sends the player's token; set `AccessToken` yourself to choose). Events tracked from `Changed` onward are credited; events tracked before the sign-in finished are not. On sign-out it calls `Danboru.Client.Reset()`: a new anonymous id and a new session, so the next person on the device is not joined to the previous one. `Danboru.Init` keeps its own copy of your options. With another account system, call `Danboru.SetLogin(loginId)` yourself, from your own "signed in" moment and once after `Init`.
 
 The **Quick Start** sample does all of the above with working buttons and the return-link wiring: Package Manager > Danboru SDK > Samples > Import, open `DanboruQuickStart.unity`, set your provider keys on the `Danboru` object, press Play. Guest sign-in works in the Editor; provider sign-in needs a device build, because the Editor cannot receive the return link.
 
-## 5. Publish from CI
+## 6. Publish from CI
 
 ```
 Unity -batchmode -projectPath . -executeMethod Fujimi.Danboru.Editor.GJPublisher.PublishFromCommandLine
 ```
 
-Set `GJ_APP_SECRET` in the CI secret store. Leave out `-quit`: the command exits by itself with 0 (published or unchanged) or 1 (error, printed to the log).
+Set `DANBORU_APP_SECRET` in the CI secret store. Leave out `-quit`: the command exits by itself with 0 (published or unchanged) or 1 (error, printed to the log).
 
 ## Live ops
 
@@ -125,6 +166,7 @@ var items = await Danboru.GetLocation("home.top");           // draw each item w
 if (items.Count > 0) Danboru.MarkOverlayShown("home.top", items[0]);
 var shop = await Danboru.GetShop("store");                   // null until the studio publishes it
 foreach (var b in Danboru.GetBundles()) Debug.Log(b.Label);
+var achievements = await Danboru.AchievementsList();         // with the player's progress; needs a signed-in player
 ```
 
 - Everything runs on Unity's main thread; `await` resumes there.
@@ -138,6 +180,11 @@ foreach (var b in Danboru.GetBundles()) Debug.Log(b.Label);
 - Events go in batches of up to 50 (`MaxBatch`); the queue is kept on the device only once the storage purpose (`StoragePurpose`, default `DefaultPurpose`) is granted.
 - Platform names sent: `pc` (Windows, macOS, Linux, the Editor), `ios`, `android`, `web`.
 
+## Testing your integration
+
+- `Danboru.Init(options)` creates a `DontDestroyOnLoad` object, so it works in Play Mode and PlayMode tests, not in EditMode tests.
+- In EditMode tests, use `Danboru.Init(options, transport, store)` and `GJ.Init(config, transport, store)` with your own `IHttpTransport` (a fake) and `MemorySessionStore`, and call `Danboru.Client.Tick()` where the runner would.
+
 ## Common errors
 
 | Code or message | Meaning |
@@ -145,6 +192,9 @@ foreach (var b in Danboru.GetBundles()) Debug.Log(b.Label);
 | `InvalidOperationException`: Danboru is not set up | No settings asset, or API URL, key or game ID is empty. |
 | `invalid app key or secret` | Publishing with a wrong or rotated secret. |
 | `identity_already_exists` | The provider belongs to another account; offer the merge (above). |
+| `no_return_link` | `GJConfig.RedirectUrl` is empty; provider sign-in, `Link` and emailed links need it. |
+| `provider_disabled`: This sign-in method is not switched on. | The server has not switched that method on; build the screen from `Methods()`. |
+| An emailed link or confirmation never arrives | The server cannot send to that address yet; use guest or password sign-in. |
 | `42501` this sign-in belongs to another studio | The session was first used with another Metaru studio. Each game keeps its own sign-in; sign in again from this game. |
 | `no_pending_auth` | A return link arrived but no sign-in was started on this device. |
 | Provider sign-in ends on a web page instead of returning to the game | The return link is not on the server's allowed list, or the URL scheme is missing (Setup checks). |

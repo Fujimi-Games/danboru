@@ -1,16 +1,14 @@
 # Quickstart (web, 5 minutes)
 
-You will declare one knob, read it in the game, and watch it change when a value is "scheduled". It runs against `mockTransport`, so you need no server. The backend that would serve real values is not built yet ([roadmap-and-status](roadmap-and-status.md)).
+You will declare one knob, read it in the game, and watch it change when a value is scheduled. Steps 2 to 5 run against `mockTransport`, an in-memory stand-in for the server, so you can try them with no account. Step 6 connects the same code to the real Metaru server.
 
 ## 1. Get the SDK
 
-The package is not published to npm. Copy `danboru/web` from the repository, or depend on it by path:
-
 ```bash
-npm install ../path/to/metaru/sdk/web
+npm install @danboru/web-sdk
 ```
 
-No build step is needed: it is plain ES modules with no dependencies. Node 20 or later (or any current browser).
+Plain ES modules with no dependencies and no build step. Node 20 or later for the `danboru` command line tool; any current browser for the game. React and Next.js: also `npm install @danboru/react` ([install](install.md)).
 
 ## 2. Declare a knob
 
@@ -100,8 +98,39 @@ assert.equal(mock.received().filter((e) => e.event_key === "level_finished").len
 
 Full treatment, including what to tell players: [consent-and-privacy](consent-and-privacy.md). Have your counsel review it: the defaults are mechanisms, not legal advice.
 
+## 6. Connect to the real server
+
+Swap `mockTransport` for `fetchTransport` with the Metaru routes. You need three values from Fujimi or your studio's console: the server address, the server's **public API key**, and your game's **app key** for one environment (development while you build). None of them is a secret; the app secret is never used in a game.
+
+```js
+// no-doctest: needs the real Metaru server and your own keys
+import { createDanboru, fetchTransport, postgrestRoutes } from "@danboru/web-sdk";
+
+const API_URL = "https://metaru.fujimi.games";
+const API_KEY = "public-api-key";   // the server's public API key
+const APP_KEY = "app_xxxxxxxx";     // your game's key for one environment
+
+export const danboru = createDanboru();   // one client per game; survives hot reload when kept in its own module
+await danboru.init({
+  apiKey: APP_KEY,
+  appVersion: "1.0.0",
+  transport: fetchTransport({
+    endpoint: API_URL,
+    headers: { apikey: API_KEY, Authorization: "Bearer " + API_KEY },
+    routes: postgrestRoutes({ appKey: APP_KEY }),
+    // accessToken: () => accounts.accessToken(),   // add once players sign in: see accounts.md
+  }),
+});
+```
+
+- The app key decides the environment; `environment` in `init` is only an optional check.
+- In React or with a hot-reloading dev server, prefer `createDanboru()` in a module of its own (or the `@danboru/react` provider) over the shared default instance, so a reload does not start a second client.
+- Events reach reports, and knob values reach the game, once the knobs are published: [declaring-your-game](declaring-your-game.md) and [publishing](publishing.md).
+- Signing players in, so events, achievements and rewards are credited to them: [accounts](accounts.md).
+
 ## Where to go from here
 
+- Declare everything the console needs: [declaring-your-game](declaring-your-game.md).
 - Write the whole manifest: [declaring-knobs](declaring-knobs.md).
 - Copy a recipe (sale, gacha, double XP, kill switch): [live-ops-recipes](live-ops-recipes.md).
-- Run it in a real page: `danboru/examples/vanilla-html` (no build tool) or `danboru/examples/vite-react`.
+- Run it in a real page: `examples/vanilla-html` (no build tool) or `examples/vite-react` in the SDK repository.

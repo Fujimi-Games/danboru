@@ -9,7 +9,7 @@ Import:
 import Danboru, { createDanboru, mockTransport, fetchTransport, validateManifest, checkValue, validateGuardrails, hashManifest, toMockManifest, SDK_VERSION } from "@danboru/web-sdk";
 import { diffManifests, generateTypes } from "@danboru/web-sdk/tools";
 assert.equal(typeof Danboru.init, "function");
-assert.equal(SDK_VERSION, "0.6.0");
+assert.equal(SDK_VERSION, "0.7.0");
 assert.equal(Danboru.version, SDK_VERSION);
 ```
 
@@ -21,7 +21,7 @@ assert.equal(Danboru.version, SDK_VERSION);
 
 ### `SDK_VERSION`
 
-`const SDK_VERSION: string`. The package version, `"0.6.0"`. Also `client.version`.
+`const SDK_VERSION: string`. The package version, `"0.7.0"`. Also `client.version`.
 
 ### `createDanboru(host?)`
 
@@ -71,7 +71,21 @@ assert.deepEqual(checkValue(def, 500), ["is above the maximum 100"]);
 
 ### `postgrestRoutes(options)`
 
-`postgrestRoutes({ appKey: string })`. Routes for `fetchTransport` that call the Metaru backend as it exists today: `events` go to the `ingest_events` function and `config` fetches to `resolve_config` and `consent` records to `record_consent`. Every other operation keeps the default routes, which are still a proposal. Put the backend's public API key in the transport's `headers` (`apikey` and `Authorization`); the app key names the app and, with it, the environment. Throws `TypeError` without an `appKey`.
+`postgrestRoutes({ appKey: string })`. Routes for `fetchTransport` that call the Metaru backend. `appKey` is your game's app key for one environment (the same key you pass to `init({ apiKey })`); it names the game and, with it, the environment. Put the server's public API key in the transport's `headers` (`apikey` and `Authorization`). Throws `TypeError` without an `appKey`.
+
+| Operation | Backend call |
+|---|---|
+| events (`track`, `flush`) | `rpc/ingest_events` |
+| knobs (`get`, `config.refresh`) | `rpc/resolve_config` |
+| consent records | `rpc/record_consent` |
+| `getLocation` | the Location items of `rpc/resolve_config` |
+| `getShop` | `rpc/resolve_shop` |
+| `reportStoreProducts` | `rpc/report_store_products` |
+| `achievements.list` | `rpc/network_achievements_list` |
+| `rewards.pending`, `rewards.claim` | `rpc/network_rewards_pending`, `rpc/network_rewards_claim` |
+| `moderation.status`, `.acknowledgeWarning`, `.report`, `.appeal` | `rpc/get_my_moderation`, `rpc/acknowledge_moderation_warning`, `rpc/report_player`, `rpc/appeal_moderation` |
+
+`getBundles` and `getMotd` read the knob answer. `register` and `getPlacement` keep the default routes below, which no Metaru server answers yet (publish with `danboru publish`; use Locations instead of placements). Player sign-in is a separate module: [accounts](accounts.md).
 
 ```js
 // doctest
@@ -86,7 +100,7 @@ assert.equal(typeof transport.request, "function");
 
 ### `fetchTransport(options)`
 
-`fetchTransport(options): Transport`. A transport that talks to a Metaru API over `fetch` using the **proposed** routes. Throws `TypeError` without `endpoint`, or without `fetch`. Resolves for any HTTP status; rejects only when the network is unreachable.
+`fetchTransport(options): Transport`. A transport that talks to a Metaru API over `fetch`. With `routes: postgrestRoutes(...)` it calls the Metaru backend; without it, it uses the default routes below. Throws `TypeError` without `endpoint`, or without `fetch`. Resolves for any HTTP status; rejects only when the network is unreachable.
 
 | Option | Meaning |
 |---|---|
@@ -197,7 +211,7 @@ From `@danboru/web-sdk/tools` (not part of the page weight). `diffManifests(a, b
 
 | Option | Meaning |
 |---|---|
-| `apiKey` | Required. The public key that identifies the game to the API. In the proposed design it is the app key (`app_` + 8 characters). **Never the app secret.** |
+| `apiKey` | Required. Your game's **app key** for one environment (`app_` + 8 characters), the same one you pass to `postgrestRoutes({ appKey })`. Not the server's public API key (that goes in the transport's `headers`), and **never the app secret**. |
 | `environment` | Optional assertion: `"development"`, `"staging"` or `"production"`. The environment belongs to the app key; the server answers `409 environment_mismatch` (nothing is written, `onError` receives `environment_mismatch`) when it differs. Leave it out to accept whatever the key says. |
 | `endpoint` | Base URL of the API; required unless `transport` is given. |
 | `transport` | A `Transport` (`mockTransport()` or `fetchTransport(...)` or your own with `request(op, params)`). |
@@ -411,7 +425,9 @@ stop();
 
 The Danboru network: achievements your game declares in its manifest (`achievements`, `avatars`; published by `danboru publish`). The game client only reads them: **nothing in the SDK unlocks an achievement**. A `check: "rule"` achievement unlocks on Metaru when the events the SDK already sends reach its rule (an event counted, or a numeric property summed, with optional conditions). A `check: "server"` achievement is reported by your game server with a service-account API key holding `network.achievement.grant` (`network_server_unlock`), and shows as verified. Both need a signed-in player: pass `accessToken` to `fetchTransport` and call `setLogin`. These calls exist with `postgrestRoutes` only; with the default routes they answer `null`.
 
-Types: `AchievementState` (one achievement as `list()` returns it), `PendingReward` (one reward as `rewards.pending()` returns it) and `NetworkImage` (`sha256`, `path`, `width`, `height`).
+Types: `AchievementState` (one achievement as `list()` returns it), `PendingReward` (one reward as `rewards.pending()` returns it) and `NetworkImage` (`sha256`, `path`, `width`, `height` and `url`, the address to draw it from, built from `assetBaseUrl` or the endpoint as for resource images).
+
+Without a signed-in player (no token from `accessToken`), `achievements.list()`, `rewards.pending()` and `moderation.status()` answer `null`.
 
 #### `achievements.list()`
 `list(): Promise<AchievementState[] | null>`. This game's achievements with the player's progress: `key`, `display_name` and `description` (both `null` for a `hidden` achievement until it unlocks), `points`, `check`, `image` (`NetworkImage`), `target`, `progress`, `unlocked_at`, `verified` (unlocked by your server) and `rarity_pct` (share of the game's players who unlocked it; `null` while the game has too few players). `null` when the call failed.
@@ -492,13 +508,17 @@ Same as `set` with one state for a purpose id, a list, or `"all"` (the default).
 
 `readonly version: string`. Same as `SDK_VERSION`.
 
+## Accounts module (`@danboru/web-sdk/accounts`)
+
+Player sign-in, a separate entry point (new in 0.7.0) so games that do not sign players in do not load it. `createAccounts({ apiUrl, apiKey, appKey, storage?, client? })` returns an object with `methods()`, `signUpWithPassword(email, password, { redirectTo? })`, `signInWithPassword(email, password)`, `sendMagicLink(email, { redirectTo })`, `signInWithProvider(provider, { redirectTo })`, `signInAsGuest()`, `handleRedirect()`, `upgradeGuest(...)`, `signOut()`, `current()` (`{ loginId, accountId, handle, guest, email? }` or `null`), `accessToken()` and `onChange(callback)`. After each sign-in it links the player to your game and, when `client` is given, calls `identify(accountId)` and `setLogin(loginId)` on it. Typings ship with the module. Every method, the server switches that decide which methods appear, and the setup: [accounts](accounts.md).
+
 ## Types
 
 All exported from `@danboru/web-sdk` (types only, erased at runtime).
 
 | Type | What it is |
 |---|---|
-| `Environment` | `"staging" \| "production"` |
+| `Environment` | `"development" \| "staging" \| "production"` |
 | `ConsentState` | `granted denied withdrawn objected unset` |
 | `LawfulBasis`, `ExemptionClass` | Purpose fields |
 | `ConfigDataType` | `string number boolean json` |

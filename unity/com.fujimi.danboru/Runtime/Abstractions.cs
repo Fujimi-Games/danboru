@@ -43,6 +43,8 @@ namespace Fujimi.Danboru
         public int HttpStatus { get; private set; }
         /// <summary>Set on a failed merge when rolling back to the guest also failed; the guest is restored on a later call.</summary>
         public GJException RollbackError { get; internal set; }
+        /// <summary>The server's own message when Message was replaced by a sentence for the player; null otherwise. For logs, not for players.</summary>
+        public string ServerMessage { get; internal set; }
         public GJException(string code, string message, int httpStatus = 0) : base(message)
         {
             Code = code;
@@ -70,10 +72,34 @@ namespace Fujimi.Danboru
         public string ManifestHash;
         /// <summary>Receives exceptions thrown by Account.Changed handlers. Unity's GJ.Init() uses Debug.LogException.</summary>
         public Action<Exception> HandlerError;
+        /// <summary>Opens a sign-in page in the system browser (SignInWithProvider, UpgradeGuest with a provider). Unity's GJ.Init() uses Application.OpenURL.
+        /// Left null on other hosts, those calls only return the URL.</summary>
+        public Action<string> OpenUrl;
     }
+
+    /// <summary>The sign-in methods the server has switched on (Account.Methods()). Show only these.</summary>
+    public sealed class SignInMethods
+    {
+        /// <summary>Email and password (SignInWithPassword, SignUpWithPassword, UpgradeGuest with email and password).</summary>
+        public bool Password;
+        /// <summary>Emailed sign-in link (SendMagicLink). Needs the studio's email to be deliverable.</summary>
+        public bool MagicLink;
+        /// <summary>Guest play (SignInAsGuest).</summary>
+        public bool Guest;
+        /// <summary>False when the server accepts no new accounts: only existing players can sign in.</summary>
+        public bool SignUp;
+        /// <summary>Provider keys switched on, as the server names them (for example "google", "apple", "discord", "azure").</summary>
+        public List<string> Providers = new List<string>();
+    }
+
+    /// <summary>Outcome of a sign-up or upgrade: signed in now, or waiting for the player to open the link sent by email.</summary>
+    public enum SignInStatus { SignedIn, CheckEmail }
 
     public sealed class AccountInfo
     {
+        /// <summary>The login (auth user) id; the id DanboruClient.SetLogin takes.</summary>
+        public string LoginId;
+        /// <summary>This game's studio account; use it as the player id.</summary>
         public string AccountId;
         public string Status;                       // guest | active | suspended | deleted (server values)
         public List<string> LinkedProviders = new List<string>();

@@ -2,6 +2,29 @@
 
 All notable changes to this package. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/). Before 1.0.0, a minor version may break the API.
 
+## [0.7.0] - 2026-11-26
+
+### Added
+- Sign-in methods on `GJ.Account` and the static `Danboru` class: `Methods()` (what the server has switched on, read from its public auth settings), `SignInAsGuest()`, `SignInWithPassword(email, password)`, `SignUpWithPassword(email, password)` (returns `SignInStatus.SignedIn` or `CheckEmail`), `SendMagicLink(email)`, `SignInWithProvider(key, existingAccount)` (opens the system browser through `GJConfig.OpenUrl`; Unity's `GJ.Init` sets it), `UpgradeGuest(email, password)`, `UpgradeGuest(providerKey)` and `SetPassword(password)`. Emailed links, confirmation links and providers return through the existing return link with PKCE; finish with `HandleCallback`.
+- Errors from these methods carry a sentence a player can read ("Email or password is wrong.", "This sign-in method is not switched on."); `Code` stays the server's, and the server's own text is on `GJException.ServerMessage` for logs.
+- `GJ.Account.LoginId` and `GJ.Account.AccountId`, null until the game is linked to the login; `AccountInfo.LoginId`.
+- `Danboru.SetLogin`, `Danboru.AchievementsList`, `Danboru.LoginId`, `Danboru.AccountId`, `Danboru.HandleCallback`, `Danboru.SignOut`.
+- `GJ.IsInitialized`.
+- `DanboruClient.Reset()`: starts over as a new player on the device (new anonymous id, new session, the previous player's settings, Locations and shops dropped).
+
+### Changed
+- **Behaviour change for games that start both `GJ.Init` and `Danboru.Init`:** when `DanboruOptions.AccessToken` is not set, events and the network calls (achievements, rewards, moderation) are now sent with the signed-in player's token instead of the public key, so they are credited to the player. Set `AccessToken` yourself to keep control (for example `() => Task.FromResult<string>(null)` for the 0.6.0 behaviour). `Danboru.Init` works on a copy of your options and no longer changes the object you pass.
+- With both started, the runtime follows the account: `SetLogin` runs at start and before `Account.Changed` handlers, so events tracked from `Changed` onward are credited to the login. On sign-out it calls `Reset()`, so the next person on the device gets a new anonymous id and is not joined to the previous one.
+- `Account.Changed` fires only after `link_game` succeeded for the login. A login whose link failed is reported by the sign-in that links it.
+- CI publishing reads `DANBORU_APP_SECRET`; `GJ_APP_SECRET` still works as an alias.
+- Sign-up sends the return link and a PKCE challenge, so a confirmation link can finish the sign-in in the game.
+- A guest upgraded with email and password gets the email first and the password second, because the server refuses a password on a guest without an email. When the server waits for the address to be confirmed, the password is not set: after the player confirms, call `RefreshAsync`, then `SetPassword`.
+- A sign-in that needs the return link (provider, `Link`, emailed link) fails with `GJException` `no_return_link` when `GJConfig.RedirectUrl` is empty, instead of `ArgumentNullException`.
+
+### Upgrading from 0.6.0
+- Replace `Application.OpenURL(await GJ.Account.SignInProvider(key))` with `await GJ.Account.SignInWithProvider(key)` (the old call still works).
+- Remove your own `SetLogin` calls from `Account.Changed` if you also use `GJ.Init`; they are now made for you (calling it again is harmless).
+
 ## [0.6.0] - 2026-11-26
 
 ### Added

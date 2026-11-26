@@ -20,6 +20,7 @@ namespace Fujimi.Danboru
             public long ExpiresAt;                  // unix seconds
             public bool IsAnonymous;
             public string CreatedAt;
+            public bool Linked;                     // link_game succeeded for this login in this game
         }
 
         public GJConfig Config { get; private set; }
@@ -67,9 +68,11 @@ namespace Fujimi.Danboru
         void Announce()
         {
             if (Info != null && Info.AccountId == null) return;   // signed in, account not loaded yet: report once it is
+            if (Info != null && (Current == null || !Current.Linked)) return;   // signed in, game not linked yet: report once it is
             string key = Key(Info);
             if (key == announced) return;
             announced = key;
+            Danboru.FollowAccount(this);                          // the runtime credits events to this login before any handler runs
             Account.RaiseChanged(Info);
         }
 
@@ -90,7 +93,9 @@ namespace Fujimi.Danboru
             Account = new GJAccount(this);
             Profile = new GJProfile(this);
             Restore();
-            announced = Key(Info);                  // the restored account is the starting state; read Account.Current after Init
+            // the restored account is the starting state (read Account.Current after Init); a login whose game link never finished is not,
+            // so the sign-in that links it reports it
+            announced = Current != null && !Current.Linked ? "" : Key(Info);
             Ready();
         }
 
@@ -144,6 +149,7 @@ namespace Fujimi.Danboru
             var known = GJJson.Obj(one);
             return new AccountInfo
             {
+                LoginId = s.UserId,
                 AccountId = GJJson.Str(known, "account_id"), Status = s.IsAnonymous ? "guest" : "active",
                 Country = GJJson.Str(known, "country"), AgeBand = GJJson.Str(known, "age_band"),
                 ConsentStatus = GJJson.Str(known, "consent_status")
@@ -166,6 +172,7 @@ namespace Fujimi.Danboru
         {
             Info = info;
             if (Current == null || Current.UserId == null) return;
+            info.LoginId = Current.UserId;
             // At most four logins; the current one and the guest of a merge in flight are never evicted.
             var all = GJJson.Obj(SafeParse(Store.Get(AccountsKey))) ?? new Dictionary<string, object>();
             string me = CacheKey(Current.UserId);
@@ -195,7 +202,7 @@ namespace Fujimi.Danboru
             return new Dictionary<string, object>
             {
                 { "access", s.Access }, { "refresh", s.Refresh }, { "user_id", s.UserId },
-                { "expires_at", s.ExpiresAt }, { "anon", s.IsAnonymous }
+                { "expires_at", s.ExpiresAt }, { "anon", s.IsAnonymous }, { "linked", s.Linked }
             };
         }
 
@@ -206,11 +213,12 @@ namespace Fujimi.Danboru
             return new Session
             {
                 Access = GJJson.Str(o, "access"), Refresh = GJJson.Str(o, "refresh"), UserId = GJJson.Str(o, "user_id"),
-                ExpiresAt = long.Parse(GJJson.Str(o, "expires_at") ?? "0"), IsAnonymous = GJJson.Str(o, "anon") == "True"
+                ExpiresAt = long.Parse(GJJson.Str(o, "expires_at") ?? "0"), IsAnonymous = GJJson.Str(o, "anon") == "True",
+                Linked = GJJson.Str(o, "linked") != "False"   // saved before 0.7.0: only linked sessions were kept
             };
         }
 
-        void Persist()
+        internal void Persist()
         {
             if (Current == null) { Store.Remove(SessionKey); return; }
             Store.Set(SessionKey, GJJson.Write(ToDict(Current)));
@@ -239,12 +247,15 @@ namespace Fujimi.Danboru
             if (access == null) return null;
             var user = GJJson.Obj(o.ContainsKey("user") ? o["user"] : null);
             long expiresIn = long.Parse(GJJson.Str(o, "expires_in") ?? "3600");
+            string userId = GJJson.Str(user, "id");
+            bool linked = Current != null && Current.Linked && Current.UserId == userId;   // a refresh keeps the link; a new login is not linked yet
             Current = new Session
             {
                 Access = access,
                 Refresh = GJJson.Str(o, "refresh_token"),
                 ExpiresAt = Clock() + expiresIn,
-                UserId = GJJson.Str(user, "id"),
+                UserId = userId,
+                Linked = linked,
                 IsAnonymous = user != null && user.ContainsKey("is_anonymous") && user["is_anonymous"] is bool && (bool)user["is_anonymous"],
                 CreatedAt = GJJson.Str(user, "created_at")
             };

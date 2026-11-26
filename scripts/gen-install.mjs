@@ -61,13 +61,13 @@ npx ${mcp.name} --env development
     "danboru-development": {
       "command": "npx",
       "args": ["-y", "${mcp.name}", "--env", "development"],
-      "env": { "DANBORU_API_URL": "<the Metaru API URL>", "DANBORU_API_KEY": "<the public API key>" }
+      "env": { "DANBORU_API_URL": "https://metaru.fujimi.games", "DANBORU_API_KEY": "<the public API key>" }
     }
   }
 }
 \`\`\`
 
-The app secret (\`GJ_APP_SECRET\`) is only needed to publish app details. Set it in the server's environment, never in a prompt or a tool argument; the server never returns it. Production changes do not go through the agent: they wait for a human.
+The app secret (\`DANBORU_APP_SECRET\`) is only needed to publish your manifest. Set it in the server's environment, never in a prompt or a tool argument; the server never returns it. Production changes do not go through the agent: they wait for a human.
 
 Server help, as printed by the server itself:
 

@@ -10,7 +10,7 @@ Danboru is the SDK that connects a game to Metaru. Every game has three environm
 ```bash
 npm install @danboru/web-sdk
 ```
-Version 0.5.0. Node >=20 or later for the command line tool (`npx danboru --help`). The browser code has no dependencies.
+Version 0.7.0. Node >=20 or later for the command line tool (`npx danboru --help`). The browser code has no dependencies.
 
 ### React and Next.js
 ```bash
@@ -19,7 +19,7 @@ npm install @danboru/react @danboru/web-sdk react
 Version 0.1.0. Needs `@danboru/web-sdk` >=0.4.0 <1.0.0 and React >=18. See `react/README.md`.
 
 ### Unity
-Unity 2021.3 or later. Package id `com.fujimi.danboru`, version 0.5.1.
+Unity 2021.3 or later. Package id `com.fujimi.danboru`, version 0.7.0.
 
 With OpenUPM:
 ```bash
@@ -27,7 +27,7 @@ openupm add com.fujimi.danboru
 ```
 Or in the Package Manager choose *Add package from git URL*:
 ```
-https://github.com/Fujimi-Games/danboru.git?path=/unity/com.fujimi.danboru#com.fujimi.danboru/0.5.1
+https://github.com/Fujimi-Games/danboru.git?path=/unity/com.fujimi.danboru#com.fujimi.danboru/0.7.0
 ```
 
 ### Other engines
@@ -47,13 +47,13 @@ npx @danboru/mcp --env development
     "danboru-development": {
       "command": "npx",
       "args": ["-y", "@danboru/mcp", "--env", "development"],
-      "env": { "DANBORU_API_URL": "<the Metaru API URL>", "DANBORU_API_KEY": "<the public API key>" }
+      "env": { "DANBORU_API_URL": "https://metaru.fujimi.games", "DANBORU_API_KEY": "<the public API key>" }
     }
   }
 }
 ```
 
-The app secret (`GJ_APP_SECRET`) is only needed to publish app details. Set it in the server's environment, never in a prompt or a tool argument; the server never returns it. Production changes do not go through the agent: they wait for a human.
+The app secret (`DANBORU_APP_SECRET`) is only needed to publish your manifest. Set it in the server's environment, never in a prompt or a tool argument; the server never returns it. Production changes do not go through the agent: they wait for a human.
 
 Server help, as printed by the server itself:
 
@@ -66,7 +66,8 @@ The environment is fixed when the server starts; a tool call cannot change it. S
   --api-url   or DANBORU_API_URL   the Metaru API
   DANBORU_API_KEY                  the public API key of that API
   DANBORU_TOKEN                    an API key (gjk_...) of a service account, for project_, promotion_ and change_ tools
-  GJ_APP_SECRET                    the app secret, only for manifest_publish; it is never returned in a result
+  DANBORU_APP_SECRET               the app secret, only for manifest_publish; it is never returned in a result
+  The older names GJ_API_URL, GJ_ENDPOINT, GJ_API_KEY and GJ_APP_SECRET are still read when the DANBORU_ name is not set.
   --mode meta                      three tools (search_tools, describe_tool, call_tool) instead of the full list
 ```
 

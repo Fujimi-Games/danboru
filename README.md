@@ -8,10 +8,10 @@ SDKs and developer tools for connecting a game to Metaru: remote-config **knobs*
 
 | Package | Path | What it does | Install |
 |---|---|---|---|
-| `@danboru/web-sdk` | [web/](web/) | Knobs (`get`), events, consent, sessions, crash capture, offline queue, Locations, shops; the `danboru` CLI (`validate`, `hash`, `diff`, `types`, `publish`, `init`) | `npm install @danboru/web-sdk` |
+| `@danboru/web-sdk` | [web/](web/) | Knobs (`get`), events, consent, sessions, crash capture, offline queue, Locations, shops, achievements, player sign-in (`@danboru/web-sdk/accounts`); the `danboru` CLI (`validate`, `hash`, `diff`, `types`, `publish`, `init`) | `npm install @danboru/web-sdk` |
 | `@danboru/react` | [react/](react/) | React and Next.js provider and hooks over the web SDK | `npm install @danboru/react @danboru/web-sdk` |
 | `@danboru/mcp` | [mcp/](mcp/) | MCP server for coding agents: docs, manifest checks, publishing | `npx -y @danboru/mcp --env development` |
-| `com.fujimi.danboru` | [unity/com.fujimi.danboru/](unity/com.fujimi.danboru/) | Unity live-ops runtime and optional player accounts | `openupm add com.fujimi.danboru` |
+| `com.fujimi.danboru` | [unity/com.fujimi.danboru/](unity/com.fujimi.danboru/) | Unity live-ops runtime and optional player sign-in | `openupm add com.fujimi.danboru` |
 
 ## Documentation
 
@@ -20,14 +20,18 @@ All pages are in [docs/](docs/). Every JavaScript block in them is executed by t
 | Page | For |
 |---|---|
 | [index](docs/index.md) | what Metaru is, the three ideas |
-| [quickstart](docs/quickstart.md) | five minutes, web |
+| [install](docs/install.md) | install for a person or a coding agent |
+| [quickstart](docs/quickstart.md) | five minutes, web, then the real server |
+| [declaring-your-game](docs/declaring-your-game.md) | everything the console needs from a game: knobs, Locations, shops, resources, store page, achievements and avatars, profile, moderation |
+| [accounts](docs/accounts.md) | player sign-in on the web and in Unity |
 | [concepts](docs/concepts.md) | knobs, features, definitions and overrides, events, environments, builds |
 | [declaring-knobs](docs/declaring-knobs.md) | the manifest, every field, constraints, schemas, rules, safety policy, versioning |
 | [live-ops-recipes](docs/live-ops-recipes.md) | gacha rates, new gacha, sale, unlock, double XP, difficulty, login calendar, kill switch, maintenance |
 | [events-and-roles](docs/events-and-roles.md) | events, system events, role mapping, purchases from the server |
 | [consent-and-privacy](docs/consent-and-privacy.md) | purposes, GPC, cookieless until consent, what to tell players |
 | [placements-and-motd](docs/placements-and-motd.md) | messages, bundles, store layouts |
-| [publishing](docs/publishing.md) | the developer publish path, app key and secret, CI |
+| [publishing](docs/publishing.md) | the developer publish path, app key and secret, settings names, CI |
+| [moderation-and-grants](docs/moderation-and-grants.md) | restrictions, warnings, appeals and grants |
 | [testing](docs/testing.md) | `mockTransport`, unit tests, the in-repo console mock |
 | [cli](docs/cli.md) | the `danboru` command |
 | [api-reference](docs/api-reference.md) | every export, with signature and example |

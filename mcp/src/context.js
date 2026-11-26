@@ -4,8 +4,14 @@
 import { fileURLToPath } from "node:url";
 import { dirname, join, resolve, sep } from "node:path";
 import { realpathSync } from "node:fs";
+import { readSetting } from "@danboru/web-sdk/src/settings.js";
 
 export const ENVIRONMENTS = ["development", "staging", "production"];
+
+/** The server's settings from the environment: DANBORU_* first, then the older GJ_* names. */
+export function settingsFromEnv(env) {
+  return { apiUrl: readSetting(env, "apiUrl"), apiKey: readSetting(env, "apiKey"), secret: readSetting(env, "appSecret"), token: env.DANBORU_TOKEN };
+}
 
 export function makeContext(o = {}) {
   const env = o.env;

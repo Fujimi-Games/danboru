@@ -2,7 +2,7 @@
 
 The Danboru SDK connects a game to Metaru, the self-hosted live-ops platform: remote-config **knobs**, analytics events, consent and messages. This is the JavaScript SDK for web games (`@danboru/web-sdk`).
 
-> **Status, honestly.** The Metaru backend exists and the SDK talks to it through `postgrestRoutes`: events, knobs, consent, Locations, shops and publishing work end to end against a local backend in the tests. Other routes are still proposals that only `mockTransport` answers. See [roadmap-and-status](roadmap-and-status.md).
+> **Status, honestly.** The Metaru backend exists and the SDK talks to it through `postgrestRoutes`: events, knobs, consent, Locations, shops, achievements, rewards, moderation and publishing work end to end against a local backend in the tests. Player sign-in is the `@danboru/web-sdk/accounts` module. `register()` from a client and `getPlacement` still use routes only `mockTransport` answers. See [roadmap-and-status](roadmap-and-status.md).
 
 ## The idea in three sentences
 
@@ -28,7 +28,8 @@ Your game code reads a value with a coded default, `Danboru.get("points", 10)`. 
 | install it (a person or an agent) | [install](install.md) |
 | see it work in five minutes | [quickstart](quickstart.md) |
 | understand knobs, features, events, builds | [concepts](concepts.md) |
-| make your game usable in the console (knobs, locations, shops, resources, events) | [declaring-your-game](declaring-your-game.md) |
+| make your game usable in the console (knobs, locations, shops, resources, store page, achievements, events) | [declaring-your-game](declaring-your-game.md) |
+| let players sign in (web and Unity) | [accounts](accounts.md) |
 | write your knobs, field by field | [declaring-knobs](declaring-knobs.md) |
 | see sales, gacha, double XP, kill switch, ... as manifest plus code | [live-ops-recipes](live-ops-recipes.md) |
 | send analytics and map them to reports | [events-and-roles](events-and-roles.md) |

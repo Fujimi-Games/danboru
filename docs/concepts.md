@@ -60,7 +60,7 @@ For each knob the server resolves one value per player: an A/B test variant beat
 
 ## Environments
 
-`init({ environment })` is `"staging"` or `"production"`. Events, config snapshots and consent records are separated by environment. A staging build can try events safely; production values never reach it.
+A game has three environments, `"development"`, `"staging"` and `"production"`, each with its own app key and players. The app key decides the environment; `init({ environment })` is only an optional check that must match the key. Events, config snapshots and consent records are separated by environment. A development or staging build can try events safely; production values never reach it, and only a production publish changes the public store page.
 
 ## Builds (app versions) and `since_build`
 

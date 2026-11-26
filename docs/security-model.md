@@ -1,6 +1,6 @@
 # Security model
 
-A game build runs on the player's device. The player controls it. Design every decision on that basis. This page says what a forged or modified client can and cannot do against Metaru as designed, and is explicit about what is only a design today (there is no backend, so nothing below has been tested against a real server).
+A game build runs on the player's device. The player controls it. Design every decision on that basis. This page says what a forged or modified client can and cannot do against Metaru as designed, and is explicit about what is only a design today.
 
 ## What a forged client can do
 
@@ -11,12 +11,15 @@ A game build runs on the player's device. The player controls it. Design every d
 | send any events with any properties | Analytics from a client are a **report**, not a fact. Expect noise and fabricated events. Revenue in particular: [events-and-roles](events-and-roles.md). |
 | replay or skip `trackPurchase` | Client purchase events can be wrong in both directions. |
 | call `register()` with a manifest | In the design this produces `observed` definitions only: it cannot add a knob to the published set or widen a range ([publishing](publishing.md)). |
+| send the events a `check: "rule"` achievement counts | A rule achievement unlocks from client events, so a modified client signed in as a real player can unlock it without playing. Rules are fine for cosmetic progress; for anything valuable (many points, an avatar, a reward) use `check: "server"`, reported by your game server after its own check ([declaring-your-game](declaring-your-game.md#4d-achievements-and-avatars)). |
 | change its own app version, platform or locale | It may be targeted as another build. Do not use these for security decisions. |
 | ignore the consent state it was given | The server also filters by purpose; client consent is a first line, not the only one. **Check with your counsel.** |
 
 ## What it cannot do (by design)
 
 - **Publish or widen definitions.** Publishing needs the app secret, which a build never contains.
+- **Unlock a `check: "server"` achievement or grant a `game_call` avatar.** Those need a service-account API key with `network.achievement.grant`, which only your game server holds.
+- **Credit its events to another player.** An event counts for a player only when it arrives with that player's session token ([accounts](accounts.md)).
 - **See other players' values** or the audience rules. Only resolved values for its own identity are delivered; targeting is evaluated on the server.
 - **See `client_visible: false` knobs.** They are returned only to the server API with a server key.
 - **Change the console-side safety policy.** Duration limits are always enforced by the tool on the operator side; review and approvals are enforced only when the app turns `review_policy` to `game_declared` (default off).
@@ -36,7 +39,7 @@ Anything that costs you money or grants value must be decided on a server you co
 
 - The app key is public. It identifies the game; it grants no write access to definitions.
 - The app secret is a developer credential. It never ships in a build or a front-end environment variable. Rotate it if it leaks (the old one stops working at once).
-- The CLI reads the secret only from `GJ_APP_SECRET`, never from an argument, and never prints it.
+- The CLI reads the secret only from `DANBORU_APP_SECRET` (or its older alias `GJ_APP_SECRET`), never from an argument, and never prints it.
 
 ## Data minimisation
 

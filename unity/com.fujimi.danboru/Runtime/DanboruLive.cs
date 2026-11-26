@@ -24,6 +24,8 @@ namespace Fujimi.Danboru
     /// <summary>Settings for Danboru.Init. Every key, purpose and event name comes from the game.</summary>
     public sealed class DanboruOptions
     {
+        /// <summary>A copy whose own fields can change without touching this one (lists and handlers are shared).</summary>
+        internal DanboruOptions Copy() { return (DanboruOptions)MemberwiseClone(); }
         /// <summary>The API address of the Metaru server.</summary>
         public string ApiUrl;
         /// <summary>The server's public API key (not a secret).</summary>
@@ -148,6 +150,22 @@ namespace Fujimi.Danboru
             Guid g;
             if (userId != null && !Guid.TryParse(userId, out g)) { Warn("bad_login", "SetLogin needs the signed-in user's id (a UUID) or null."); return; }
             login = userId;
+        }
+
+        /// <summary>
+        /// Starts over as a new player on this device (sign-out): ends the session, forgets the login, takes a new anonymous id and drops the
+        /// settings, Locations and shops fetched for the previous player, then starts a new session. Events already queued keep the ids they were
+        /// tracked under. Consent and registered properties stay (they belong to the device). The Danboru facade calls it when GJ signs out.
+        /// </summary>
+        public void Reset()
+        {
+            EndSession();
+            login = null;
+            AnonymousId = NewId();
+            snapshot = null; configSeq++;
+            locations.Clear(); shops.Clear();
+            StartSession();
+            if (persist) SaveNow(); else dirty = true;
         }
         public int QueueLength { get { return queue.Count; } }
         public int Sent { get; private set; }
