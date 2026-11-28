@@ -6,11 +6,11 @@
 import { fetchTransport, postgrestRoutes, mockTransport, toMockManifest } from "./transports.js";
 import {
   validateManifest, checkValue, validateGuardrails, normalizeManifest, canonicalJson, hashManifest, defaultSha256, fnv, clone, safeStringify,
-  SYSTEM_PURPOSE, EVENT_KEY,
+  SYSTEM_PURPOSE, EVENT_KEY, DISCORD_POST_KINDS,
 } from "./manifest.js";
 
-export { fetchTransport, postgrestRoutes, mockTransport, toMockManifest, validateManifest, checkValue, validateGuardrails, hashManifest };
-export const SDK_VERSION = "0.7.0";
+export { fetchTransport, postgrestRoutes, mockTransport, toMockManifest, validateManifest, checkValue, validateGuardrails, hashManifest, DISCORD_POST_KINDS };
+export const SDK_VERSION = "0.8.0";
 
 const CONSENT_STATES = ["granted", "denied", "withdrawn", "objected", "unset"];
 const PROGRESS_STATUSES = ["start", "complete", "fail"];

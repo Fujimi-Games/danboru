@@ -1,6 +1,6 @@
 # Publishing your declarations (the developer publish path)
 
-> **Status.** `danboru publish` sends every published section of the manifest to the Metaru backend: `app` (game details, with the store page `app.listing` and its media) and `profile` (`publish_app_manifest`; listing media through `listing-media`, production only), `configs` (knobs, Locations, Layouts and shops: `publish_config_definitions`), `resources` (images through `resource-images`, then `publish_resources`), `achievements` and `avatars` (images the same way, then `publish_network_definitions`) and `moderation` restrictions (`publish_moderation_definitions`). Other sections (events, properties, items, placements, …) are checked by `danboru validate` but not published; `publish` lists them as skipped. What to declare and why: [declaring-your-game](declaring-your-game.md).
+> **Status.** `danboru publish` sends every published section of the manifest to the Metaru backend: `app` (game details, with the store page `app.listing` and its media) and `profile` (`publish_app_manifest`; listing media through `listing-media`, production only), `configs` (knobs, Locations, Layouts and shops: `publish_config_definitions`), `resources` (images through `resource-images`, then `publish_resources`), `achievements` and `avatars` (images the same way, then `publish_network_definitions`) `moderation` restrictions (`publish_moderation_definitions`) and `discord` links (the `discord-studio` function; production key only, see [Discord links](declaring-your-game.md#4f-discord-links-discord)). Other sections (events, properties, items, placements, …) are checked by `danboru validate` but not published; `publish` lists them as skipped. What to declare and why: [declaring-your-game](declaring-your-game.md).
 
 ## Why a separate publish step
 
@@ -58,6 +58,7 @@ danboru publish manifest.mjs --env staging
    - resources (`publish_resources`, each image as its SHA-256);
    - achievements and avatars (`publish_network_definitions`);
    - moderation restrictions (`publish_moderation_definitions`; an empty list retires every restriction type declared before);
+   - Discord links (production key only: the `discord-studio` function makes, updates and removes the game's links; a link that needs fixing is reported as a warning);
 4. prints one line per step with the server's answer, and stops at the first refusal. Parts sent before a refusal stay published; publishing again is safe.
 
 The secret is read **only** from `DANBORU_APP_SECRET` and travels only in request bodies. `--secret` is refused on purpose: command-line arguments appear in shell history and process listings. `--dry-run` sends nothing and needs no secret. An unreachable endpoint exits with code 3.

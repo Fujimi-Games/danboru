@@ -156,7 +156,8 @@ async function cmdPublish(v, pos) {
     out("DRY RUN: nothing was sent.");
     out("  would publish: " + [d.app && "app details", d.listing_fields.length && "store page (" + d.listing_files.length + " file(s))", d.profile && "profile", d.configs && d.configs + " config(s)",
       d.resources && d.resources + " resource(s) with " + d.images + " image(s)", d.achievements && d.achievements + " achievement(s)", d.avatars && d.avatars + " avatar(s)",
-      d.moderation_restrictions && d.moderation_restrictions + " moderation restriction(s)"].filter(Boolean).join(", "));
+      d.moderation_restrictions && d.moderation_restrictions + " moderation restriction(s)",
+      d.discord_links !== null && d.discord_links !== undefined && d.discord_links + " Discord link(s) (production key only; the list replaces the manifest's links)"].filter(Boolean).join(", "));
     if (d.listing_fields.length) out("  store page fields: " + d.listing_fields.join(", "));
     d.listing_files.forEach((x) => out("  store page " + x.field + ": " + x.path + " (" + x.bytes + " bytes)"));
     if (d.config_keys.length) out("  configs: " + d.config_keys.join(", "));
@@ -165,8 +166,16 @@ async function cmdPublish(v, pos) {
     out(secret ? "  secret: the app secret is set (sent only in request bodies, never printed)." : "  secret: DANBORU_APP_SECRET is NOT set; a real publish would stop here.");
     return EXIT.ok;
   }
-  res.steps.forEach((s) => out(s.status === "skipped" ? "skipped " + s.step + " (" + s.detail + ")"
-    : (s.status === 200 ? "ok      " : "failed  ") + s.step + ": " + (typeof s.detail === "string" ? s.detail : JSON.stringify(s.detail))));
+  res.steps.forEach((s) => {
+    // Discord links: one line per link
+    if (s.step === "discord" && Array.isArray(s.detail)) {
+      out((s.status === 200 ? "ok      " : "failed  ") + "discord: " + s.detail.length + " link(s)" + (s.status === 200 ? "" : " handled before it stopped"));
+      s.detail.forEach((x) => out("          " + x.status.padEnd(17) + " server " + x.server_id + ", channel " + x.channel_id + (x.tag_id ? ", tag " + x.tag_id : "") + (x.detail ? " - " + x.detail : "")));
+      return;
+    }
+    out(s.status === "skipped" ? "skipped " + s.step + " (" + s.detail + ")"
+      : (s.status === 200 ? "ok      " : "failed  ") + s.step + ": " + (typeof s.detail === "string" ? s.detail : JSON.stringify(s.detail)));
+  });
   (res.problems || []).forEach((p) => err("error:   " + p));
   if (!res.ok) {
     err("Not published: " + res.error);

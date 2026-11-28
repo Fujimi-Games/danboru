@@ -168,7 +168,7 @@ function checkLocation(loc, P) {
   }
 }
 const PLATFORM_FIELDS = ["config_id", "status", "origin", "schema_version", "manifest_hash"];
-const MANIFEST_SECTIONS = ["app", "events", "properties", "roleMappings", "configs", "progressDefinitions", "actionKeys", "scopeAxes", "purposes", "items", "entitlements", "placements", "products", "resources", "achievements", "avatars", "moderation", "profile"];
+const MANIFEST_SECTIONS = ["app", "events", "properties", "roleMappings", "configs", "progressDefinitions", "actionKeys", "scopeAxes", "purposes", "items", "entitlements", "placements", "products", "resources", "achievements", "avatars", "moderation", "profile", "discord"];
 
 /* ------------------------------------------------------------ small helpers */
 export function safeStringify(o) { try { return JSON.stringify(o); } catch (e) { return undefined; } }
@@ -675,6 +675,7 @@ export function validateManifest(m) {
   checkResources(arr("resources"), out);
   checkNetwork(arr("achievements"), arr("avatars"), events, out);
   checkModeration(m.moderation, out);
+  checkDiscord(m.discord, out);
   checkApp(m.app, out);
   if (arr("products").length) warnings.push("products: the studio creates products in the console from your resources; this section is not published");
   return { ok: problems.length === 0, problems, warnings };
@@ -722,6 +723,36 @@ function checkModeration(mod, out) {
     Object.keys(r).forEach((k) => { if (k.charAt(0) !== "_" && MODERATION_FIELDS.indexOf(k) < 0) P(at + ": '" + k + "' is not a restriction field (" + MODERATION_FIELDS.join(", ") + ")"); });
     if (typeof r.display_name !== "string" || !r.display_name.trim() || r.display_name.trim().length > 80) P(at + ": display_name is 1 to 80 characters");
     if (r.description !== undefined && (typeof r.description !== "string" || r.description.length > 300)) P(at + ": description is up to 300 characters");
+  });
+}
+
+/* Discord links: the forum channels on the studio's Discord servers where the game's Shing features get their
+ * threads, as `discord: { links: [{ server_id, channel_id, tag_id?, posts? }] }`. Only a production publish applies them; the list is
+ * the whole set (a link left out is removed; `links: []` removes them all). The post kinds are the platform's milestone kinds. */
+export const DISCORD_POST_KINDS = ["first_pledge", "progress", "reached", "funded", "build", "shipped", "lapsed", "extended", "cancelled"];
+const DISCORD_ID = /^[0-9]{5,25}$/;
+const DISCORD_LINK_FIELDS = ["server_id", "channel_id", "tag_id", "posts"];
+function checkDiscord(d, out) {
+  const P = (x) => out.problems.push(x);
+  if (d === undefined) return;
+  if (!isObj(d)) { P("discord must be an object with a links list"); return; }
+  Object.keys(d).forEach((k) => { if (k.charAt(0) !== "_" && k !== "links") P("discord: '" + k + "' is not a field (links)"); });
+  if (!Array.isArray(d.links)) { P("discord.links must be a list (an empty list removes every link the manifest made)"); return; }
+  if (d.links.length > 20) P("discord.links: up to 20");
+  const seen = new Set();
+  d.links.forEach((l, i) => {
+    const at = "discord.links[" + i + "]";
+    if (!isObj(l)) { P(at + ": each link is an object"); return; }
+    Object.keys(l).forEach((k) => { if (k.charAt(0) !== "_" && DISCORD_LINK_FIELDS.indexOf(k) < 0) P(at + ": '" + k + "' is not a link field (" + DISCORD_LINK_FIELDS.join(", ") + ")"); });
+    ["server_id", "channel_id"].forEach((k) => { if (typeof l[k] !== "string" || !DISCORD_ID.test(l[k])) P(at + ": " + k + " is a Discord id as a string of digits (copy it from Shing Creator > Discord)"); });
+    if (l.tag_id !== undefined && l.tag_id !== null && (typeof l.tag_id !== "string" || !DISCORD_ID.test(l.tag_id))) P(at + ": tag_id is a Discord id as a string of digits");
+    if (l.posts !== undefined) {
+      if (!Array.isArray(l.posts)) P(at + ": posts is a list of milestone kinds (" + DISCORD_POST_KINDS.join(", ") + "); leave it out for all of them, or [] for thread openings only");
+      else l.posts.forEach((k) => { if (DISCORD_POST_KINDS.indexOf(k) < 0) P(at + ": '" + k + "' is not a milestone kind (" + DISCORD_POST_KINDS.join(", ") + ")"); });
+    }
+    const key = [l.server_id, l.channel_id, l.tag_id || ""].join("/");
+    if (seen.has(key)) P(at + ": the same server, channel and tag are listed twice");
+    seen.add(key);
   });
 }
 

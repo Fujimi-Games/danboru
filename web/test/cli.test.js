@@ -27,7 +27,7 @@ const write = (dir, name, obj) => { const f = join(dir, name); writeFileSync(f, 
 
 test("help, version and unknown command", async () => {
   const h = await run(["--help"]); assert.equal(h.code, 0); assert.match(h.stdout, /validate <manifest>/); assert.match(h.stdout, /GJ_APP_SECRET/);
-  assert.equal((await run(["--version"])).stdout.trim(), "0.7.0");
+  assert.equal((await run(["--version"])).stdout.trim(), "0.8.0");
   const n = await run([]); assert.equal(n.code, 2);
   const u = await run(["frobnicate"]); assert.equal(u.code, 2); assert.match(u.stderr, /Unknown command 'frobnicate'/);
 });

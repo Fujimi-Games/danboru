@@ -10,7 +10,7 @@ Danboru is the SDK that connects a game to Metaru. Every game has three environm
 ```bash
 npm install @danboru/web-sdk
 ```
-Version 0.7.0. Node >=20 or later for the command line tool (`npx danboru --help`). The browser code has no dependencies.
+Version 0.8.0. Node >=20 or later for the command line tool (`npx danboru --help`). The browser code has no dependencies.
 
 ### React and Next.js
 ```bash

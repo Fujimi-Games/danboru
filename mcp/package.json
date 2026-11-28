@@ -1,6 +1,6 @@
 {
   "name": "@danboru/mcp",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Danboru MCP server: lets a coding agent read the docs, check and publish a game's manifest, one environment per server.",
   "type": "module",
   "license": "Apache-2.0",
@@ -30,7 +30,7 @@
     "LICENSE"
   ],
   "dependencies": {
-    "@danboru/web-sdk": "^0.7.0",
+    "@danboru/web-sdk": "^0.8.0",
     "@modelcontextprotocol/sdk": "1.32.2",
     "zod": "^3.25.0",
     "zod-to-json-schema": "^3.25.2"

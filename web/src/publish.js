@@ -7,6 +7,7 @@
  *   resources                -> image upload (edge function resource-images, only missing images), then publish_resources
  *   achievements, avatars    -> image upload (same path), then publish_network_definitions
  *   moderation.restrictions  -> publish_moderation_definitions
+ *   discord.links            -> edge function discord-studio, action manifest (production app only; the list is the whole set)
  * Other sections (events, properties, items, entitlements, placements, products, ...) are not published by this step; they are listed as skipped.
  * The secret travels only in request bodies and is never returned. The app key decides the environment; `expectEnv` only asserts it.
  *
@@ -21,7 +22,7 @@
  */
 import { validateManifest, normalizeManifest, checkListingOnline } from "./manifest.js";
 
-const PUBLISHED = ["app", "profile", "configs", "resources", "achievements", "avatars", "moderation"];
+const PUBLISHED = ["app", "profile", "configs", "resources", "achievements", "avatars", "moderation", "discord"];
 const FIELDS = ["key", "display_name", "description", "stackable", "max_quantity"];   /* the image is sent as its SHA-256; _comment keys stay home */
 const toBase64 = (b) => { if (typeof Buffer !== "undefined") return Buffer.from(b).toString("base64"); let s = ""; for (let i = 0; i < b.length; i++) s += String.fromCharCode(b[i]); return btoa(s); };
 
@@ -39,8 +40,10 @@ export async function publishManifest(o) {
   const achievements = Array.isArray(m.achievements) ? m.achievements : [], avatars = Array.isArray(m.avatars) ? m.avatars : [];
   const network = achievements.length > 0 || avatars.length > 0;
   const restrictions = m.moderation && Array.isArray(m.moderation.restrictions) ? m.moderation.restrictions : null;
+  // Discord links: the whole list when the section is there (an empty list removes the manifest's links)
+  const discordLinks = m.discord && Array.isArray(m.discord.links) ? m.discord.links : null;
   const head = { ...(m.app ? { app: m.app } : {}), ...(m.profile ? { profile: m.profile } : {}) };
-  if (!head.app && !configs.length && !resources.length && !network && !restrictions) return done(false, { skipped, error: "nothing to publish: the manifest has no app, configs, resources, achievements, avatars or moderation restrictions" });
+  if (!head.app && !configs.length && !resources.length && !network && !restrictions && !discordLinks) return done(false, { skipped, error: "nothing to publish: the manifest has no app, configs, resources, achievements, avatars, moderation restrictions or Discord links" });
 
   // images first: a missing file stops everything before anything is sent
   const images = [];
@@ -92,6 +95,7 @@ export async function publishManifest(o) {
       listing_fields: listing ? Object.keys(listing).filter((k) => k.charAt(0) !== "_") : [],
       listing_files: lfiles.map((f) => ({ field: f.field, path: f.path, bytes: f.bytes.length, sha256: f.sha256 })), configs: configs.length, resources: resources.length,
       images: images.filter((i) => i.kind === "resource").length, achievements: achievements.length, avatars: avatars.length, moderation_restrictions: restrictions ? restrictions.length : 0,
+      discord_links: discordLinks ? discordLinks.length : null,
       config_keys: configs.map((c) => c.key), resource_images: imagesOf("resource"), achievement_images: imagesOf("achievement"), avatar_images: imagesOf("avatar") } });
     return done(true, { skipped });
   }
@@ -189,6 +193,20 @@ export async function publishManifest(o) {
       p_restrictions: restrictions.map((x) => { const y = {}; ["key", "display_name", "description"].forEach((k) => { if (x[k] !== undefined) y[k] = x[k]; }); return y; }) });
     steps.push({ step: "moderation", status: r.status, detail: r.status === 200 ? r.body : msg(r) });
     if (r.status !== 200) return done(false, { environment, skipped, error: "moderation restrictions: " + msg(r) });
+  }
+  if (discordLinks) {
+    if (environment !== "production") {
+      steps.push({ step: "discord", status: "skipped", detail: "only the production app applies Discord links" });
+    } else {
+      const strip = (x) => { const y = {}; ["server_id", "channel_id", "tag_id", "posts"].forEach((k) => { if (x[k] !== undefined && x[k] !== null) y[k] = x[k]; }); return y; };
+      const r = await call("/functions/v1/discord-studio", { action: "manifest", app_key: o.appKey, secret: o.secret, links: discordLinks.map(strip) });
+      // the per-link results are kept even when the run stopped part way, so the output says what was applied
+      steps.push({ step: "discord", status: r.status, detail: r.body && Array.isArray(r.body.results) ? r.body.results : msg(r) });
+      if (r.status !== 200) return done(false, { environment, skipped, error: "Discord links: " + msg(r) });
+      // a link that could not be made is a warning: the rest of the publish stands, and the result says what to do
+      (r.body.results || []).filter((x) => ["linked", "relinked", "adopted", "updated", "unchanged", "removed"].indexOf(x.status) < 0)
+        .forEach((x) => warnings.push("Discord link to channel " + x.channel_id + " on server " + x.server_id + ": " + x.status + (x.detail ? " (" + x.detail + ")" : "")));
+    }
   }
   return done(true, { environment, skipped });
 }

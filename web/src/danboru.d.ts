@@ -223,6 +223,9 @@ export interface Manifest {
   resources?: ResourceDefinition[];
   /** restriction types only the game can enforce; `danboru publish` sends them; `$access` is built in */
   moderation?: { restrictions?: { key: string; display_name: string; description?: string }[] };
+  /** Discord links: the forum channels where the game's Shing features get threads. Production publish only; the list is
+   * the whole set (a link left out is removed). Ids are Discord ids as strings; copy them from Shing Creator > Discord. */
+  discord?: { links: { server_id: string; channel_id: string; tag_id?: string; posts?: DiscordPostKind[] }[] };
 }
 /** A resource the game declares: anything a player can receive, with an id and a quantity. */
 export interface ResourceDefinition {
@@ -486,6 +489,9 @@ export interface HostOverrides { window?: any; storage?: { getItem(k: string): s
 
 export function createDanboru(host?: HostOverrides): DanboruClient;
 export function validateManifest(manifest: Manifest): ValidationResult;
+/** The milestone kinds a Discord link may post. */
+export type DiscordPostKind = "first_pledge" | "progress" | "reached" | "funded" | "build" | "shipped" | "lapsed" | "extended" | "cancelled";
+export const DISCORD_POST_KINDS: readonly DiscordPostKind[];
 export function checkValue(definition: ConfigDefinition, value: Json, skipAllowed?: boolean, options?: { refs?: Partial<Record<RefKind, Set<string>>> }): string[];
 /** problems with a bundle's guardrail list; empty = valid */
 export function validateGuardrails(list: Guardrail[]): string[];

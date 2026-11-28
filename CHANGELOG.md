@@ -2,6 +2,16 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follow [Semantic Versioning](https://semver.org/); before 1.0.0 a minor version may break. This file covers the web SDK (`@danboru/web-sdk`). The Unity package keeps its own changelog in `unity/com.fujimi.danboru/CHANGELOG.md`.
 
+## [Unreleased]
+
+## [0.8.0] - 2026-11-28
+
+Discord links for the game's Shing features, declared in the manifest.
+
+### Added
+- Manifest section `discord` (`links: [{ server_id, channel_id, tag_id?, posts? }]`): the forum channels on the studio's Discord servers where the game's Shing features get threads, milestone posts and comments. `validateManifest` checks it; `danboru publish` applies it with the production app key (the list is the whole set: links left out are removed) and reports each link's result, with a warning for a link that needs fixing. `DISCORD_POST_KINDS` and the `DiscordPostKind` type list the milestone kinds. Docs: `declaring-your-game.md` section 4f.
+- `@danboru/mcp` 0.3.0: `manifest_publish` knows the `discord` section (reported as skipped: only the production key applies it, and the MCP server never writes to production). Requires `@danboru/web-sdk` ^0.8.0.
+
 ## [0.7.0] - 2026-11-26
 
 Player sign-in for web games, one set of settings names, and the fixes the first six game integrations asked for.

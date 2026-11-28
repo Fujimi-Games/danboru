@@ -9,7 +9,7 @@ import { diffManifests, generateTypes } from "@danboru/web-sdk/src/tools.js";
 import { publishManifest } from "@danboru/web-sdk/src/publish.js";
 
 /* the sections publishManifest sends, as the CLI does */
-const PUBLISHED = ["app", "profile", "configs", "resources", "achievements", "avatars", "moderation"];
+const PUBLISHED = ["app", "profile", "configs", "resources", "achievements", "avatars", "moderation", "discord"];
 import { createHash } from "node:crypto";
 import { insideCwd, rpc, redact } from "./context.js";
 

@@ -6,7 +6,7 @@ Updated 2026-11-26. If this page and the code disagree, the code is right; pleas
 
 | Package | Version | State |
 |---|---|---|
-| `@danboru/web-sdk` | 0.7.0 | Knobs, events, consent, Locations, shops, resources, achievements and avatars, player moderation, the store page and the `danboru publish` CLI work end to end against the Metaru backend in the test suite. New in 0.7.0: player sign-in (`@danboru/web-sdk/accounts`). `register()` from a client and `getPlacement` use routes no Metaru server answers yet; only `mockTransport` answers them. |
+| `@danboru/web-sdk` | 0.8.0 | Knobs, events, consent, Locations, shops, resources, achievements and avatars, player moderation, the store page and the `danboru publish` CLI work end to end against the Metaru backend in the test suite. New in 0.8.0: Discord links in the manifest (`discord`). `register()` from a client and `getPlacement` use routes no Metaru server answers yet; only `mockTransport` answers them. |
 | `@danboru/react` | 0.1.0 | Provider and hooks (`useKnob`, `useDanboru`, `useEnvironment`) over the web SDK. |
 | `@danboru/mcp` | 0.1.0 | MCP server: docs, manifest checks and publishing, one environment per server. Production writes become a pending change a person approves. |
 | `com.fujimi.danboru` (Unity) | 0.7.0 | Live-ops runtime (consent, events with an offline queue, remote settings, Locations, shops, live events) and optional player accounts (guest, email and password, magic link, providers the server has switched on). Accounts tested on Unity 6000.3; the runtime compiled and sent events from Unity 6000.6 in batch mode. |

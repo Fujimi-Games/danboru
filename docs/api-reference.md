@@ -9,7 +9,7 @@ Import:
 import Danboru, { createDanboru, mockTransport, fetchTransport, validateManifest, checkValue, validateGuardrails, hashManifest, toMockManifest, SDK_VERSION } from "@danboru/web-sdk";
 import { diffManifests, generateTypes } from "@danboru/web-sdk/tools";
 assert.equal(typeof Danboru.init, "function");
-assert.equal(SDK_VERSION, "0.7.0");
+assert.equal(SDK_VERSION, "0.8.0");
 assert.equal(Danboru.version, SDK_VERSION);
 ```
 
@@ -21,7 +21,7 @@ assert.equal(Danboru.version, SDK_VERSION);
 
 ### `SDK_VERSION`
 
-`const SDK_VERSION: string`. The package version, `"0.7.0"`. Also `client.version`.
+`const SDK_VERSION: string`. The package version, `"0.8.0"`. Also `client.version`.
 
 ### `createDanboru(host?)`
 
@@ -47,6 +47,10 @@ const r = validateManifest({ configs: [{ key: "points", data_type: "number", def
 assert.equal(r.ok, false);
 assert.deepEqual(r.problems, ["configs[0] (points): default is above the maximum 100"]);
 ```
+
+### `DISCORD_POST_KINDS`, `DiscordPostKind`
+
+The milestone kinds a Discord link in the manifest may post (`discord.links[].posts`): `first_pledge`, `progress`, `reached`, `funded`, `build`, `shipped`, `lapsed`, `extended`, `cancelled`. Leave `posts` out to post all of them. See [declaring-your-game](declaring-your-game.md#4f-discord-links-discord).
 
 ### `checkValue(definition, value, skipAllowed?, options?)`
 

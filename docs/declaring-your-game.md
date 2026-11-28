@@ -14,6 +14,7 @@ This page is the one place to read to make a game usable in the Metaru console. 
 | [App details and store page](#4c-app-details-and-store-page-app) | The game's name, icon and platforms; the store page shared with Shing and the Fujimi site | the game's name only | `app`, `app.listing` |
 | [Achievements and avatars](#4d-achievements-and-avatars) | Registry › Achievements and Avatars; the player network | empty lists | `achievements`, `avatars` |
 | [Player profile](#4e-player-profile) | Profile fields kept per player in your game, and how a guest's profile merges | no profile fields | `profile` |
+| [Discord links](#4f-discord-links-discord) | Your game's Shing features get threads, milestone posts and comments in your Discord forum channels | links are made by hand in Shing Creator › Discord, or not at all | `discord` |
 | [Events](#5-events) | Reports, audiences, metrics | empty charts | sent with `track()` |
 
 Keys, labels and values on this page are placeholders. Your manifest supplies your own words; the platform contains none.
@@ -326,6 +327,44 @@ profile: {
 | `merge_rules` | per declared field: `max`, `min`, `sum` (number fields only) or `latest` |
 
 Unity reads and saves the profile with `GJ.Profile.Get()` and `GJ.Profile.Save(patch)`.
+
+## 4f. Discord links (`discord`)
+
+If your game has a page on Shing, each of its open features can get its own thread in a **forum channel** on your Discord server. Funding milestones are posted there, and comments go both ways (players choose, in their Shing settings). Declare where in the manifest, and every production publish keeps the links as declared.
+
+1. **Add the Fujimi bot to your server, once.** In Shing Creator › Discord, press **Add the bot to a Discord server**. Discord asks you to confirm on its own page; no SDK can skip that step.
+2. **Copy the ids.** In Shing Creator › Discord, link a channel by hand once and press **Manifest code**: it gives the link's entry for `discord.links`. On the next production publish the manifest takes that link over, threads included. Discord's Developer Mode (*Copy ID* on the server, the forum channel and a tag) works too.
+3. **Declare the links** and publish with the production app key.
+
+```js
+// doctest
+import { validateManifest } from "@danboru/web-sdk";
+
+const manifest = {
+  discord: {
+    links: [
+      // one forum channel for this game, every milestone posted
+      { server_id: "100000000000000001", channel_id: "100000000000000002" },
+      // a shared channel on a studio server: this game's tag, fewer posts
+      { server_id: "100000000000000003", channel_id: "100000000000000004", tag_id: "100000000000000005", posts: ["reached", "funded", "shipped"] },
+    ],
+  },
+};
+assert.deepEqual(validateManifest(manifest).problems, []);
+```
+
+| Field | Rule |
+|---|---|
+| `server_id`, `channel_id` | **required**: Discord ids, as strings of digits. The channel must be a forum channel on that server |
+| `tag_id` | optional: a tag of that forum channel, so several games can share one channel (required when the channel asks for a tag on every post) |
+| `posts` | optional: the milestones to post, from `first_pledge`, `progress`, `reached`, `funded`, `build`, `shipped`, `lapsed`, `extended`, `cancelled` (`DISCORD_POST_KINDS`). Left out: all of them; `[]`: only the thread openings |
+
+- **The list is the whole set** of this app's links. A publish creates the links that are missing, updates `posts`, and removes the manifest's links you took out; `links: []` removes them all. A manifest without the section changes nothing. Keep every entry in the list: one pasted over the others removes them.
+- **Links made by hand.** An entry for the same server, channel and tag as a link made in Shing Creator takes that link over, with its threads. Other links made by hand are never touched.
+- **Several apps, one game.** If the game has several production apps (one per platform), each manages only the links its own manifest declares.
+- **Production only**, like the store page. Other keys report the step as skipped.
+- **One server per game or one for the studio** both work: list as many links as you need (up to 20).
+- **What the publish answers**, per link: `linked`, `relinked`, `adopted`, `updated`, `unchanged`, `removed`, or what to fix: `needs_bot` (add the bot first), `channel_not_found`, `not_a_forum`, `tag_not_found`, `missing_permission` (give the bot its permissions on that channel), `no_shing_page` (tie your Shing page to the game first), `failed`. A link that needs fixing is a warning; the rest of the publish stands. The MCP tool never publishes with the production key, so it reports this step as skipped.
 
 ## 5. Events
 

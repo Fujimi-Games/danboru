@@ -108,7 +108,8 @@ namespace Fujimi.Danboru.Tests
         static async Task Cleanup(string stamp, string pw)
         {
             var pub = typeof(GJAccount).GetMethods(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance);
-            Check("step 3: no public email sign-in or sign-up", !Array.Exists(pub, m => m.Name.Contains("Email")));
+            Check("0.7.0: email sign-in is public only as the plain-message methods (SignInWithPassword, SignUpWithPassword)", !Array.Exists(pub, m => m.Name.Contains("Email"))
+                && Array.Exists(pub, m => m.Name == "SignInWithPassword") && Array.Exists(pub, m => m.Name == "SignUpWithPassword"));
 
             var t = new KillTransport();
             var seenHeaders = new List<string>();
@@ -176,19 +177,51 @@ namespace Fujimi.Danboru.Tests
                 Units();
                 await LiveTests.Run(Check);
                 await LiveTests.Backend(Check, Anon, ServiceKey, Url);
+                await AccountsTests.Run(Check);
                 await Provider();
                 await Hardening();
                 await Live(stamp, pw);
                 await Cleanup(stamp, pw);
+                await LiveSignIn(stamp, pw);
             }
             catch (Exception e) { fail++; Console.WriteLine("FAIL  unhandled: " + e); }
             Console.WriteLine($"\n{pass} passed, {fail} failed");
             Environment.Exit(fail == 0 ? 0 : 1);
         }
 
+        /// <summary>0.7.0 sign-in methods against the local backend (email and guests on, no providers).</summary>
+        static async Task LiveSignIn(string stamp, string pw)
+        {
+            var m = await Make("fixture_a").Account.Methods();
+            Check("0.7.0 live: Methods matches the local server (email, guests, no providers)", m.Password && m.MagicLink && m.Guest && m.Providers.Count == 0, string.Join(",", m.Providers));
+            string mail = $"v07-{stamp}@example.test";
+            var c = Make("fixture_a");
+            var st = await c.Account.SignUpWithPassword(mail, pw);
+            Check("0.7.0 live: SignUpWithPassword (autoconfirm) signs in and links", st == SignInStatus.SignedIn && c.Account.LoginId == c.Current.UserId && c.Account.AccountId != null, st.ToString());
+            var wrong = await Throws(() => Make("fixture_a").Account.SignInWithPassword(mail, "wrong-password"));
+            Check("0.7.0 live: a wrong password reads 'Email or password is wrong.'", wrong != null && wrong.Message == "Email or password is wrong.", wrong?.ToString());
+            var p = Make("fixture_a");
+            var ok = await Throws(() => p.Account.SignInWithPassword(mail, pw));
+            Check("0.7.0 live: SignInWithPassword signs in to the same account", ok == null && p.Account.AccountId == c.Account.AccountId, ok?.ToString());
+            var ml = await Throws(() => Make("fixture_a").Account.SendMagicLink(mail));
+            Check("0.7.0 live: the server accepts SendMagicLink with PKCE", ml == null, ml?.ToString());
+            var guest = Make("fixture_a");
+            await guest.Account.SignInAsGuest();
+            string guestAccount = guest.Account.AccountId;
+            var up = await guest.Account.UpgradeGuest($"v07up-{stamp}@example.test", pw);
+            var back = Make("fixture_a");
+            var upIn = await Throws(() => back.Account.SignInWithPassword($"v07up-{stamp}@example.test", pw));
+            Check("0.7.0 live: UpgradeGuest(email, password) keeps the account and the password works", up == SignInStatus.SignedIn && guest.Account.AccountId == guestAccount
+                && upIn == null && back.Account.AccountId == guestAccount, upIn?.ToString() ?? up.ToString());
+            var prov = await Throws(() => Make("fixture_a").Account.SignInWithProvider("google"));
+            Check("0.7.0 live: a provider that is off is refused before the browser", prov != null && prov.Code == "provider_disabled", prov?.ToString());
+        }
+
         // ---------------------------------------------------------------- unit level
         static void Units()
         {
+            var pkg = System.IO.File.ReadAllText(System.IO.Path.Combine(AppContext.BaseDirectory, "../../../../unity/com.fujimi.danboru/package.json"));
+            Check("0.7.0: GJ.SdkVersion matches package.json", pkg.Contains("\"version\": \"" + GJ.SdkVersion + "\""), GJ.SdkVersion);
             var o = GJJson.Obj(GJJson.Parse("{\"a\":1,\"b\":-2.5,\"c\":[true,null,\"x\\u00e9\\n\"],\"d\":{},\"e\":1e2}"));
             Check("json parse int/real/array/escape", L(o["a"]) == 1 && (double)o["b"] == -2.5 && GJJson.Arr(o["c"]).Count == 3 && (string)GJJson.Arr(o["c"])[2] == "xé\n" && (double)o["e"] == 100);
             string w = GJJson.Write(new Dictionary<string, object> { { "n", 5 }, { "f", 62.5 }, { "s", "a\"b" }, { "l", new object[] { 1, null, false } }, { "z", null } });
