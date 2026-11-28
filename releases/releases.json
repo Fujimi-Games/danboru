@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-11-26T11:07:52.434Z",
+  "generated_at": "2026-11-28T16:08:18.586Z",
   "releases": [
     {
       "sdk_name": "danboru-unity",
@@ -29,6 +29,54 @@
       "sdk_name": "danboru-mcp",
       "version": "0.1.0",
       "released_at": "2026-11-26T11:06:57.638Z",
+      "kind": "minor",
+      "security": false,
+      "changelog_url": "https://github.com/Fujimi-Games/danboru/blob/main/mcp/README.md"
+    },
+    {
+      "sdk_name": "danboru-unity",
+      "version": "0.6.0",
+      "released_at": "2026-11-26T14:04:14Z",
+      "kind": "minor",
+      "security": false,
+      "changelog_url": "https://github.com/Fujimi-Games/danboru/blob/main/unity/com.fujimi.danboru/CHANGELOG.md"
+    },
+    {
+      "sdk_name": "danboru-unity",
+      "version": "0.7.0",
+      "released_at": "2026-11-26T18:22:40Z",
+      "kind": "minor",
+      "security": false,
+      "changelog_url": "https://github.com/Fujimi-Games/danboru/blob/main/unity/com.fujimi.danboru/CHANGELOG.md"
+    },
+    {
+      "sdk_name": "danboru-mcp",
+      "version": "0.2.0",
+      "released_at": "2026-11-26T19:23:19.616Z",
+      "kind": "minor",
+      "security": false,
+      "changelog_url": "https://github.com/Fujimi-Games/danboru/blob/main/mcp/README.md"
+    },
+    {
+      "sdk_name": "danboru-web",
+      "version": "0.7.0",
+      "released_at": "2026-11-26T19:23:55.624Z",
+      "kind": "minor",
+      "security": false,
+      "changelog_url": "https://github.com/Fujimi-Games/danboru/blob/main/CHANGELOG.md"
+    },
+    {
+      "sdk_name": "danboru-web",
+      "version": "0.8.0",
+      "released_at": "2026-11-28T16:05:26.068Z",
+      "kind": "minor",
+      "security": false,
+      "changelog_url": "https://github.com/Fujimi-Games/danboru/blob/main/CHANGELOG.md"
+    },
+    {
+      "sdk_name": "danboru-mcp",
+      "version": "0.3.0",
+      "released_at": "2026-11-28T16:06:32.063Z",
       "kind": "minor",
       "security": false,
       "changelog_url": "https://github.com/Fujimi-Games/danboru/blob/main/mcp/README.md"
