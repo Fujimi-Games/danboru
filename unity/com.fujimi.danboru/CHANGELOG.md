@@ -2,6 +2,13 @@
 
 All notable changes to this package. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/). Before 1.0.0, a minor version may break the API.
 
+## [Unreleased]
+
+## [0.7.1] - 2026-12-22
+
+### Fixed
+- Each event batch carries the time it was sent, so the server can correct events from a device whose clock is wrong.
+
 ## [0.7.0] - 2026-11-26
 
 ### Added

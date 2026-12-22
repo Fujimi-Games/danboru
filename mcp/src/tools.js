@@ -9,7 +9,7 @@ import { diffManifests, generateTypes } from "@danboru/web-sdk/src/tools.js";
 import { publishManifest } from "@danboru/web-sdk/src/publish.js";
 
 /* the sections publishManifest sends, as the CLI does */
-const PUBLISHED = ["app", "profile", "configs", "resources", "achievements", "avatars", "moderation", "discord"];
+const PUBLISHED = ["app", "profile", "configs", "resources", "achievements", "avatars", "cards", "moderation", "discord"];
 import { createHash } from "node:crypto";
 import { insideCwd, rpc, redact } from "./context.js";
 
@@ -96,7 +96,7 @@ export const TOOLS = [
   },
   {
     name: "manifest_publish", namespace: "manifest", title: "Publish a manifest", readOnly: false, writes: true,
-    description: "Publish the manifest to this server's environment, as the CLI's `danboru publish` does: app details and the store page (app.listing; its files only from a production app), profile schema, config definitions, resources, achievements and avatars (uploading their images) and moderation restrictions. Uses the app key and the secret the operator set (DANBORU_APP_SECRET; never pass it here). Everything is checked and every file read before anything is written. Refuses when the key belongs to another environment. In production it does not write: a human approves production changes. Other sections (events, properties, ...) are not published by this tool and are reported as skipped.",
+    description: "Publish the manifest to this server's environment, as the CLI's `danboru publish` does: app details and the store page (app.listing; its files only from a production app), profile schema, config definitions, resources, achievements, avatars and cards (uploading their images; `cards` is the whole list, so an empty list retires every card and no `cards` key leaves them as they are) and moderation restrictions. Uses the app key and the secret the operator set (DANBORU_APP_SECRET; never pass it here). Everything is checked and every file read before anything is written. Refuses when the key belongs to another environment. In production it does not write: a human approves production changes. Other sections (events, properties, ...) are not published by this tool and are reported as skipped.",
     input: { app_key: z.string().regex(/^[a-z0-9_]{3,40}$/), ...manifestArgs(), dry_run: z.boolean().optional() },
     async handler(ctx, a) {
       const m = await manifestFrom(ctx, a);
@@ -112,7 +112,8 @@ export const TOOLS = [
         return fail("approval_required", "production writes need a human to approve a pending change, and that flow is not available yet. Nothing was written. Publish from the console or the CLI.", { written: false });
       }
       const n = normalizeManifest(m);
-      const has = (k) => (Array.isArray(n[k]) ? n[k].length > 0 : !!(n[k] && Object.keys(n[k]).length));
+      /* an empty `cards` list is sent (it retires every card), so it counts as a section to publish */
+      const has = (k) => (Array.isArray(n[k]) ? n[k].length > 0 || k === "cards" : !!(n[k] && Object.keys(n[k]).length));
       const sections = PUBLISHED.filter(has);
       const skipped = Object.keys(n).filter((k) => k.charAt(0) !== "_" && PUBLISHED.indexOf(k) < 0 && has(k));
       if (!sections.length) return fail("nothing_to_publish", "the manifest has none of the sections this tool publishes: " + PUBLISHED.join(", "));

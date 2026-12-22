@@ -9,7 +9,7 @@ Import:
 import Danboru, { createDanboru, mockTransport, fetchTransport, validateManifest, checkValue, validateGuardrails, hashManifest, toMockManifest, SDK_VERSION } from "@danboru/web-sdk";
 import { diffManifests, generateTypes } from "@danboru/web-sdk/tools";
 assert.equal(typeof Danboru.init, "function");
-assert.equal(SDK_VERSION, "0.8.0");
+assert.equal(SDK_VERSION, "0.9.0");
 assert.equal(Danboru.version, SDK_VERSION);
 ```
 
@@ -21,7 +21,7 @@ assert.equal(Danboru.version, SDK_VERSION);
 
 ### `SDK_VERSION`
 
-`const SDK_VERSION: string`. The package version, `"0.8.0"`. Also `client.version`.
+`const SDK_VERSION: string`. The package version, `"0.9.0"`. Also `client.version`.
 
 ### `createDanboru(host?)`
 
@@ -427,7 +427,7 @@ stop();
 
 ### `achievements`
 
-The Danboru network: achievements your game declares in its manifest (`achievements`, `avatars`; published by `danboru publish`). The game client only reads them: **nothing in the SDK unlocks an achievement**. A `check: "rule"` achievement unlocks on Metaru when the events the SDK already sends reach its rule (an event counted, or a numeric property summed, with optional conditions). A `check: "server"` achievement is reported by your game server with a service-account API key holding `network.achievement.grant` (`network_server_unlock`), and shows as verified. Both need a signed-in player: pass `accessToken` to `fetchTransport` and call `setLogin`. These calls exist with `postgrestRoutes` only; with the default routes they answer `null`.
+The Danboru network: achievements your game declares in its manifest (`achievements`, `avatars`, `cards`; published by `danboru publish`). The game client only reads them: **nothing in the SDK unlocks an achievement**. A `check: "rule"` achievement unlocks on Metaru when the events the SDK already sends reach its rule (an event counted, or a numeric property summed, with optional conditions). A `check: "server"` achievement is reported by your game server with a service-account API key holding `network.achievement.grant` (`network_server_unlock`), and shows as verified. Both need a signed-in player: pass `accessToken` to `fetchTransport` and call `setLogin`. These calls exist with `postgrestRoutes` only; with the default routes they answer `null`.
 
 Types: `AchievementState` (one achievement as `list()` returns it), `PendingReward` (one reward as `rewards.pending()` returns it) and `NetworkImage` (`sha256`, `path`, `width`, `height` and `url`, the address to draw it from, built from `assetBaseUrl` or the endpoint as for resource images).
 
@@ -438,10 +438,10 @@ Without a signed-in player (no token from `accessToken`), `achievements.list()`,
 
 ### `rewards`
 
-Backer rewards from Shing: the studio attaches resources your game declares to a Feature; a player earns them when they pledge and keeps them if the pledge is later cancelled. Grants from the studio's Moderation page (compensation or goodwill, from resources and products your game declares) arrive in the same list. Avatar rewards and avatar grants go to the player's profile directly; resource rewards wait here until your game grants them.
+Backer rewards from Shing: the studio attaches a card (required) and optionally avatars and resources your game declares to a Feature; a player earns them when their pledge is charged. Each backer gets a numbered copy of the Feature's card. Grants from the studio's Moderation page (compensation or goodwill, from resources and products your game declares) arrive in the same list. Avatar rewards and avatar grants go to the player's profile directly; resource and card rewards wait here until your game grants them.
 
 #### `rewards.pending()`
-`pending(): Promise<PendingReward[] | null>`. The resource rewards waiting for the signed-in player in this game: `grant_id`, `source` (`backer`, `grant` or `campaign`), `feature_id` and `feature` (backer rewards), `action_id` (grants), `campaign_id` (grants to everyone or an audience) and `note` (grants: show the note to the player), `earned_at` and `reward` (`kind`, `key`, `display_name`, `quantity`, `image`). `null` when the call failed.
+`pending(): Promise<PendingReward[] | null>`. The resource and card rewards waiting for the signed-in player in this game: `grant_id`, `source` (`backer`, `grant` or `campaign`), `feature_id` and `feature` (backer rewards), `action_id` (grants), `campaign_id` (grants to everyone or an audience) and `note` (grants: show the note to the player), `earned_at` and `reward` (`kind`, `key`, `display_name`, `quantity`, `image`). `kind` is `resource` (grant `quantity` of that resource) or `card` (a backer's numbered copy of one of your `cards`: `quantity` is 1 and `serial` is the copy number, `null` when no numbered copy is on record; give the card in your game). `null` when the call failed.
 
 #### `rewards.claim(grantId)`
 `claim(grantId: string): Promise<{ ok, error? }>`. Call it after your game has granted the reward its own way. A second claim of the same reward is refused (`error: "already claimed"`). If the answer to a claim is lost, the next `pending()` lists the reward again, so keep the `grant_id` with what you granted and skip a reward you already granted. Each environment claims separately: a development build never uses up the live game's reward.
@@ -547,6 +547,7 @@ All exported from `@danboru/web-sdk` (types only, erased at runtime).
 | `LocationDefinition`, `LayoutDefinition`, `ParamDefinition`, `ParamValue` | The `location` of a `$location` knob, the `layout` of a `$layout` knob, declared parameters and their delivered values |
 | `ProductRef`, `ProductContent`, `ResourceImage` | A `product` field's delivered value: `{ sku, product_type, purchase, period, display_name, description, image, contents }`; each content is `{ resource, display_name, quantity, stackable, image }`, and a resource image `{ sha256, path, width, height, url }` |
 | `ResourceDefinition` | One entry of the manifest's `resources`: `{ key, display_name, description?, stackable, max_quantity?, image }` ([declaring-your-game](declaring-your-game.md#4-resources)) |
+| `CardDefinition` | One entry of the manifest's `cards`: `{ key, display_name, image }`; the image is a portrait PNG or WebP ([declaring-your-game](declaring-your-game.md#cards)) |
 | `ShopDefinition`, `Shop`, `ShopPage`, `ShopSection`, `ShopSectionLayout`, `ShopBlock`, `ShopMenuItem` | The `shop` of a `$shop` knob, and what `getShop` returns |
 | `ConfigKeys`, `KnobGroups`, `ScopeAxes` | Empty, augmented by `danboru types` |
 | `UndeclaredKey`, `UndeclaredFeature` | Helper types that keep declared keys on the typed overload |

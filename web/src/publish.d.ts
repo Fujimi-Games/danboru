@@ -1,7 +1,7 @@
 import type { Manifest } from "./danboru.js";
 export interface PublishStep { step: "plan" | "listing_media" | "app" | "configs" | "images" | "resources" | "achievements" | "moderation"; status: number | "dry_run" | "skipped"; detail: unknown }
 export interface PublishResult { ok: boolean; environment: "development" | "staging" | "production" | null; steps: PublishStep[]; skipped: string[]; warnings: string[]; error?: string; problems?: string[] }
-/** Publish app details (with the store page), configs, resources, achievements, avatars and moderation restrictions (uploading missing files)
+/** Publish app details (with the store page), configs, resources, achievements, avatars, cards and moderation restrictions (uploading missing files)
  * with the app key and secret. Everything is checked and every file read before anything is written. Used by `danboru publish` and the MCP server. */
 export function publishManifest(o: {
   manifest: Manifest; apiUrl?: string; apiKey?: string; appKey?: string; secret?: string;

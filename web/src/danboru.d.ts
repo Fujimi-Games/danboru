@@ -221,6 +221,10 @@ export interface Manifest {
   products?: unknown[];
   /** what a player can receive; `danboru publish` uploads each image */
   resources?: ResourceDefinition[];
+  /** cards a studio attaches to its Shing Features (one per Feature); each backer gets a numbered copy. `danboru publish` uploads each
+   * image (portrait .png or .webp, at least 256 px wide, height 1.3 to 1.5 times the width, up to 1024 px a side; the server checks the
+   * size). The list is the whole set: a card left out is retired; leave the key out to keep the published cards as they are. */
+  cards?: CardDefinition[];
   /** restriction types only the game can enforce; `danboru publish` sends them; `$access` is built in */
   moderation?: { restrictions?: { key: string; display_name: string; description?: string }[] };
   /** Discord links: the forum channels where the game's Shing features get threads. Production publish only; the list is
@@ -425,7 +429,7 @@ export interface DanboruClient {
     list(): Promise<AchievementState[] | null>;
   };
   rewards: {
-    /** backer rewards (resources) waiting for this player in this game; null when the call failed */
+    /** backer rewards (resources and cards) and grants waiting for this player in this game; null when the call failed */
     pending(): Promise<PendingReward[] | null>;
     /** confirm after granting the reward the game's own way; a second claim of the same reward is refused */
     claim(grantId: string): Promise<{ ok: boolean; error?: string }>;
@@ -482,8 +486,12 @@ export interface ModerationStatus { restrictions: ModerationEntry[]; warnings: M
 export interface PendingReward {
   /** `source`: "backer" (a Shing pledge; `feature_id` and `feature` set), "grant" (given to this player on the Grants page; `action_id` and `note` set) or "campaign" (given to everyone or an audience; `campaign_id` and `note` set) */
   grant_id: string; source?: "backer" | "grant" | "campaign"; feature_id: string | null; feature: string | null; action_id?: string | null; campaign_id?: string | null; note?: string | null; earned_at: string;
-  reward: { kind: "resource"; key: string; display_name: string; quantity: number; image: NetworkImage | null };
+  /** a resource: grant `quantity`; a card (a Shing backer's numbered copy of a card the game declares): honour it in the game; `serial` is the backer's copy number within the Feature (null when no numbered copy is on record) */
+  reward: { kind: "resource"; key: string; display_name: string; quantity: number; image: NetworkImage | null }
+    | { kind: "card"; key: string; display_name: string; quantity: 1; image: NetworkImage | null; serial: number | null };
 }
+/** one card of the manifest's `cards` section */
+export interface CardDefinition { key: string; display_name: string; /** file path relative to the manifest */ image: string }
 
 export interface HostOverrides { window?: any; storage?: { getItem(k: string): string | null; setItem(k: string, v: string): void; removeItem(k: string): void } | null; now?: () => number; setTimeout?: (f: () => void, ms: number) => any; clearTimeout?: (id: any) => void; uuid?: () => string; sha256?: (text: string) => Promise<string> }
 

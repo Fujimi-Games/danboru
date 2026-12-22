@@ -5,7 +5,8 @@
  *                               production app only), then goes in the same call with each file replaced by its SHA-256
  *   configs (knobs, $location, $layout, $shop) -> publish_config_definitions
  *   resources                -> image upload (edge function resource-images, only missing images), then publish_resources
- *   achievements, avatars    -> image upload (same path), then publish_network_definitions
+ *   achievements, avatars, cards -> image upload (same path), then publish_network_definitions; p_cards is sent only when the
+ *                               manifest has a `cards` key (an empty list retires every card; no key leaves cards as they are)
  *   moderation.restrictions  -> publish_moderation_definitions
  *   discord.links            -> edge function discord-studio, action manifest (production app only; the list is the whole set)
  * Other sections (events, properties, items, entitlements, placements, products, ...) are not published by this step; they are listed as skipped.
@@ -22,7 +23,7 @@
  */
 import { validateManifest, normalizeManifest, checkListingOnline } from "./manifest.js";
 
-const PUBLISHED = ["app", "profile", "configs", "resources", "achievements", "avatars", "moderation", "discord"];
+const PUBLISHED = ["app", "profile", "configs", "resources", "achievements", "avatars", "cards", "moderation", "discord"];
 const FIELDS = ["key", "display_name", "description", "stackable", "max_quantity"];   /* the image is sent as its SHA-256; _comment keys stay home */
 const toBase64 = (b) => { if (typeof Buffer !== "undefined") return Buffer.from(b).toString("base64"); let s = ""; for (let i = 0; i < b.length; i++) s += String.fromCharCode(b[i]); return btoa(s); };
 
@@ -38,16 +39,18 @@ export async function publishManifest(o) {
   const skipped = Object.keys(m).filter((k) => k.charAt(0) !== "_" && PUBLISHED.indexOf(k) < 0 && (Array.isArray(m[k]) ? m[k].length : m[k] && Object.keys(m[k]).length));
   const configs = Array.isArray(m.configs) ? m.configs : [], resources = Array.isArray(m.resources) ? m.resources : [];
   const achievements = Array.isArray(m.achievements) ? m.achievements : [], avatars = Array.isArray(m.avatars) ? m.avatars : [];
-  const network = achievements.length > 0 || avatars.length > 0;
+  // cards: the whole list when the key is there (an empty list retires every card); null leaves the game's cards as they are
+  const cards = Array.isArray(m.cards) ? m.cards : null;
+  const network = achievements.length > 0 || avatars.length > 0 || cards !== null;
   const restrictions = m.moderation && Array.isArray(m.moderation.restrictions) ? m.moderation.restrictions : null;
   // Discord links: the whole list when the section is there (an empty list removes the manifest's links)
   const discordLinks = m.discord && Array.isArray(m.discord.links) ? m.discord.links : null;
   const head = { ...(m.app ? { app: m.app } : {}), ...(m.profile ? { profile: m.profile } : {}) };
-  if (!head.app && !configs.length && !resources.length && !network && !restrictions && !discordLinks) return done(false, { skipped, error: "nothing to publish: the manifest has no app, configs, resources, achievements, avatars, moderation restrictions or Discord links" });
+  if (!head.app && !configs.length && !resources.length && !network && !restrictions && !discordLinks) return done(false, { skipped, error: "nothing to publish: the manifest has no app, configs, resources, achievements, avatars, cards, moderation restrictions or Discord links" });
 
   // images first: a missing file stops everything before anything is sent
   const images = [];
-  const sources = [...resources.map((x) => ["resource", x]), ...achievements.map((x) => ["achievement", x]), ...avatars.map((x) => ["avatar", x])];
+  const sources = [...resources.map((x) => ["resource", x]), ...achievements.map((x) => ["achievement", x]), ...avatars.map((x) => ["avatar", x]), ...(cards || []).map((x) => ["card", x])];
   for (const [kind, r] of sources) {
     let bytes; try { bytes = await o.readImage(r.image); } catch (e) { return done(false, { skipped, error: kind + " " + r.key + ": cannot read image " + r.image + " (" + (e && e.code || e && e.message) + ")" }); }
     if (!bytes || !bytes.length || bytes.length > 1048576) return done(false, { skipped, error: kind + " " + r.key + ": image " + r.image + " is 1 byte to 1 MB" });
@@ -94,9 +97,9 @@ export async function publishManifest(o) {
     steps.push({ step: "plan", status: "dry_run", detail: { app: !!head.app, profile: !!head.profile,
       listing_fields: listing ? Object.keys(listing).filter((k) => k.charAt(0) !== "_") : [],
       listing_files: lfiles.map((f) => ({ field: f.field, path: f.path, bytes: f.bytes.length, sha256: f.sha256 })), configs: configs.length, resources: resources.length,
-      images: images.filter((i) => i.kind === "resource").length, achievements: achievements.length, avatars: avatars.length, moderation_restrictions: restrictions ? restrictions.length : 0,
+      images: images.filter((i) => i.kind === "resource").length, achievements: achievements.length, avatars: avatars.length, cards: cards ? cards.length : null, moderation_restrictions: restrictions ? restrictions.length : 0,
       discord_links: discordLinks ? discordLinks.length : null,
-      config_keys: configs.map((c) => c.key), resource_images: imagesOf("resource"), achievement_images: imagesOf("achievement"), avatar_images: imagesOf("avatar") } });
+      config_keys: configs.map((c) => c.key), resource_images: imagesOf("resource"), achievement_images: imagesOf("achievement"), avatar_images: imagesOf("avatar"), card_images: imagesOf("card") } });
     return done(true, { skipped });
   }
   if (!api || !o.apiKey) return done(false, { skipped, error: "the API address and the public API key are required" });
@@ -181,11 +184,12 @@ export async function publishManifest(o) {
     if (r.status !== 200) return done(false, { environment, skipped, error: "resources: " + msg(r) });
   }
   if (network) {
-    const ach = shaOf("achievement"), av = shaOf("avatar"), strip = (x) => { const y = {}; Object.keys(x).forEach((k) => { if (k.charAt(0) !== "_") y[k] = x[k]; }); return y; };
+    const ach = shaOf("achievement"), av = shaOf("avatar"), cd = shaOf("card"), strip = (x) => { const y = {}; Object.keys(x).forEach((k) => { if (k.charAt(0) !== "_") y[k] = x[k]; }); return y; };
     const r = await rpc("publish_network_definitions", { p_app_key: o.appKey, p_secret: o.secret,
-      p_achievements: achievements.map((x) => ({ ...strip(x), image: ach[x.key] })), p_avatars: avatars.map((x) => ({ ...strip(x), image: av[x.key] })) });
+      p_achievements: achievements.map((x) => ({ ...strip(x), image: ach[x.key] })), p_avatars: avatars.map((x) => ({ ...strip(x), image: av[x.key] })),
+      ...(cards ? { p_cards: cards.map((x) => ({ ...strip(x), image: cd[x.key] })) } : {}) });
     steps.push({ step: "achievements", status: r.status, detail: r.status === 200 ? r.body : msg(r) });
-    if (r.status !== 200) return done(false, { environment, skipped, error: "achievements and avatars: " + msg(r) });
+    if (r.status !== 200) return done(false, { environment, skipped, error: (cards ? "achievements, avatars and cards: " : "achievements and avatars: ") + msg(r) });
   }
   // an empty list is sent too: it retires every type the game declared before
   if (restrictions) {

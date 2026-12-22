@@ -657,3 +657,9 @@ test("reportStoreProducts: checks the store and the id lists, sends the anonymou
   assert.deepEqual([sent.store, sent.found, sent.missing, sent.anonymous_id], ["app_store", ["pack_a"], ["pack_b"], "anon-12345678"]);
   gj.destroy();
 });
+
+test("the send time travels with each batch, so the server can correct the device clock", async () => {
+  const { postgrestRoutes } = await import("../src/transports.js");
+  const r = postgrestRoutes({ appKey: "app_a" }).events({ body: { sdk: { name: "danboru-web" }, sent_at: "2026-01-02T03:04:05.000Z", events: [] } });
+  assert.equal(r.body.p_batch.sent_at, "2026-01-02T03:04:05.000Z");
+});

@@ -4,6 +4,18 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-22
+
+Trading cards in the manifest, and event times that survive a wrong device clock.
+
+### Fixed
+- Each event batch carries the time it was sent, so the server can correct events from a device whose clock is wrong.
+
+### Added
+- Manifest section `cards` (`[{ key, display_name, image }]`): the cards a studio attaches to its Shing Features as pledge rewards; each backer gets a numbered copy. `validateManifest` checks keys, labels and fields and that the image is a `.png` or `.webp` file; the server checks the image size (portrait, at least 256 pixels wide, height 1.3 to 1.5 times the width, at most 1024 a side). `danboru publish` uploads card images on the same path as avatars and sends them with achievements and avatars (`publish_network_definitions` `p_cards`). The list is the whole set: an empty list retires every card, and a manifest without `cards` sends no `p_cards`, so the published cards are left as they are. The dry-run plan lists `cards` and `card_images`. Types: `Manifest.cards`, `CardDefinition`. Docs: `declaring-your-game.md` section 4d (Cards), `publishing.md`.
+- `rewards.pending()` also lists card rewards: `reward.kind: "card"` with `quantity: 1` and `serial` (the backer's copy number). Honour the card in the game, then confirm with `rewards.claim`, as for a resource. `PendingReward.reward` is now a union of the resource and card shapes.
+- `@danboru/mcp` 0.4.0: `manifest_publish` publishes `cards` (an empty list counts as a section to publish). Requires `@danboru/web-sdk` ^0.9.0.
+
 ## [0.8.0] - 2026-11-28
 
 Discord links for the game's Shing features, declared in the manifest.

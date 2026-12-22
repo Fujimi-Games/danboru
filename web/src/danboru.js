@@ -10,7 +10,7 @@ import {
 } from "./manifest.js";
 
 export { fetchTransport, postgrestRoutes, mockTransport, toMockManifest, validateManifest, checkValue, validateGuardrails, hashManifest, DISCORD_POST_KINDS };
-export const SDK_VERSION = "0.8.0";
+export const SDK_VERSION = "0.9.0";
 
 const CONSENT_STATES = ["granted", "denied", "withdrawn", "objected", "unset"];
 const PROGRESS_STATUSES = ["start", "complete", "fail"];

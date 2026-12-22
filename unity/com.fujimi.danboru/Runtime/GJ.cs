@@ -6,7 +6,7 @@ namespace Fujimi.Danboru
     public static class GJ
     {
         /// <summary>This SDK's version; matches package.json.</summary>
-        public const string SdkVersion = "0.7.0";
+        public const string SdkVersion = "0.7.1";
 
         static GJClient client;
 

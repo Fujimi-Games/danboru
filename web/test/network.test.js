@@ -39,6 +39,81 @@ test("the manifest checker accepts achievements and avatars and refuses what the
   assert.ok(validateManifest({ ...MANIFEST, achievements: [{ ...MANIFEST.achievements[0], rule: { event: "unlisted", measure: "count", target: 1 } }] }).warnings.some((w) => /not in events/.test(w)));
 });
 
+// FIXTURE: placeholder card keys and labels
+const CARDS = [{ key: "card_one", display_name: "Card one", image: "img/card.png" }, { key: "card_two", display_name: "Card two", image: "img/card2.webp", _comment: "kept home" }];
+
+test("the manifest checker accepts cards and refuses what the server would refuse", () => {
+  const ok = validateManifest({ ...MANIFEST, cards: CARDS });
+  assert.equal(ok.ok, true, JSON.stringify(ok.problems));
+  assert.ok(!ok.warnings.some((w) => /cards/.test(w)), "cards is a known section: " + ok.warnings.join(" | "));
+  assert.equal(validateManifest({ ...MANIFEST, cards: [] }).ok, true, "an empty list is allowed (it retires every card)");
+  const bad = (cards) => validateManifest({ ...MANIFEST, cards }).problems.join(" | ");
+  assert.match(bad({}), /cards must be a list/);
+  assert.match(bad(["card_one"]), /each card is an object/);
+  assert.match(bad([{ ...CARDS[0], key: "Card One" }]), /key is lowercase letters/);
+  assert.match(bad([CARDS[0], CARDS[0]]), /Card 'card_one' is declared twice/);
+  assert.match(bad([{ ...CARDS[0], unlock: "reward" }]), /'unlock' is not a card field \(key, display_name, image\)/);
+  assert.match(bad([{ ...CARDS[0], display_name: " " }]), /display_name is 1 to 80/);
+  assert.match(bad([{ ...CARDS[0], display_name: "x".repeat(81) }]), /display_name is 1 to 80/);
+  assert.match(bad([{ ...CARDS[0], image: "img/card.jpg" }]), /portrait \.png or \.webp/);
+  assert.match(bad([{ key: "card_one", display_name: "Card one" }]), /portrait \.png or \.webp/);
+  assert.match(bad(Array.from({ length: 501 }, (_, i) => ({ ...CARDS[0], key: "c" + i }))), /cards: up to 500/);
+});
+
+// a fake API that answers every call the publishing step makes, and records them
+function fakeApi() {
+  const calls = [];
+  const fetch = async (url, init) => {
+    const body = JSON.parse(init.body || "{}"); calls.push({ url, body });
+    const answer = (x) => ({ status: 200, ok: true, json: async () => x });
+    if (url.endsWith("/rpc/app_environment")) return answer({ app_key: body.p_app_key, environment: "development" });
+    if (url.endsWith("/functions/v1/resource-images")) return answer(body.action === "missing" ? { missing: body.hashes } : { sha256: body.sha256 });
+    return answer({ achievements: {}, avatars: {}, ...(body.p_cards ? { cards: { created: body.p_cards.length } } : {}) });
+  };
+  return { fetch, calls, net: () => calls.filter((c) => c.url.endsWith("/rpc/publish_network_definitions")).map((c) => c.body) };
+}
+const FILES = { "img/a.png": png(64, 64, 11), "img/av.png": png(256, 256, 12), "img/card.png": png(256, 358, 13), "img/card2.webp": png(300, 420, 14) };
+const pub = (manifest, f, extra = {}) => publishManifest({ manifest, apiUrl: "http://api.test", apiKey: "pub", appKey: "app_fixture", secret: "gjsk_fixture", fetch: f.fetch, checkOnline: false,
+  readImage: async (p) => { if (!FILES[p]) throw Object.assign(new Error("no file"), { code: "ENOENT" }); return new Uint8Array(FILES[p]); }, sha256: sha, ...extra });
+
+test("publishing cards: the dry-run plan lists them with their images, and nothing is sent", async () => {
+  const f = fakeApi();
+  const r = await pub({ ...MANIFEST, cards: CARDS }, f, { dryRun: true });
+  assert.equal(r.ok, true, JSON.stringify(r));
+  const d = r.steps[0].detail;
+  assert.equal(d.cards, 2);
+  assert.deepEqual(Object.keys(d.card_images), ["card_one", "card_two"]);
+  assert.equal(d.card_images.card_one.sha256, await sha(FILES["img/card.png"]));
+  assert.equal(f.calls.length, 0, "a dry run sends nothing");
+  assert.equal((await pub(MANIFEST, fakeApi(), { dryRun: true })).steps[0].detail.cards, null, "no cards key: cards are not part of the plan");
+  assert.equal((await pub({ ...MANIFEST, cards: [] }, fakeApi(), { dryRun: true })).steps[0].detail.cards, 0);
+  const missing = await pub({ ...MANIFEST, cards: [{ ...CARDS[0], image: "img/none.png" }] }, fakeApi(), { dryRun: true });
+  assert.equal(missing.ok, false); assert.match(missing.error, /card card_one: cannot read image img\/none\.png/);
+});
+
+test("publishing cards: p_cards goes with achievements and avatars, each image as its SHA-256; no cards key sends no p_cards", async () => {
+  const f = fakeApi();
+  const r = await pub({ ...MANIFEST, cards: CARDS }, f);
+  assert.equal(r.ok, true, JSON.stringify(r));
+  const [net] = f.net();
+  assert.deepEqual(net.p_cards, [{ key: "card_one", display_name: "Card one", image: await sha(FILES["img/card.png"]) }, { key: "card_two", display_name: "Card two", image: await sha(FILES["img/card2.webp"]) }],
+    "only key, display_name and the image hash; _comment stays home");
+  assert.equal(net.p_avatars[0].key, "av_pioneer"); assert.equal(net.p_achievements.length, 2);
+  const up = f.calls.filter((c) => c.url.endsWith("/resource-images") && c.body.action === "upload").map((c) => c.body.sha256);
+  assert.ok(up.includes(await sha(FILES["img/card.png"])) && up.includes(await sha(FILES["img/card2.webp"])), "card images are uploaded on the resource-images path");
+  assert.ok(!r.skipped.includes("cards"));
+
+  const old = fakeApi();
+  assert.equal((await pub(MANIFEST, old)).ok, true);
+  assert.equal("p_cards" in old.net()[0], false, "a manifest without cards leaves the game's cards as they are");
+
+  const none = fakeApi();
+  const only = await pub({ cards: [] }, none);
+  assert.equal(only.ok, true, JSON.stringify(only));
+  assert.deepEqual(none.net()[0].p_cards, [], "an empty list is sent: it retires every card");
+  assert.equal((await pub({}, fakeApi())).ok, false, "still nothing to publish without any section");
+});
+
 test("the transport sends the signed-in player's token instead of the public key, and the public key when there is none", async () => {
   const seen = [];
   const fake = async (url, init) => { seen.push(init.headers.Authorization); return { status: 200, headers: { get: () => null }, json: async () => [] }; };
@@ -122,4 +197,33 @@ test("end to end: publish achievements, a signed-in player's events unlock a rul
   const own = execFileSync("psql", [DB, "-At", "-c", `select source from network_avatars where user_id = '${player.user.id}' and avatar_key = 'av_pioneer'`], { encoding: "utf8" }).trim();
   assert.equal(own, "achievement", "the achievement's avatar is granted");
   assert.deepEqual(await gj.rewards.pending(), [], "no backer rewards");
+});
+
+test("end to end: cards are published, a square card image is refused, no cards key leaves them, an empty list retires them", { skip: !up && "local backend not running" }, async () => {
+  const stamp = Date.now() + "-" + Math.floor(Math.random() * 1e6);
+  const owner = (await post("/auth/v1/signup", { email: `card-owner-${stamp}@example.com`, password: "Test-password-123" })).body;
+  const org = (await post("/rest/v1/rpc/create_organization", { p_display_name: "Sdk Card Org", p_slug: "sdkcard-" + stamp }, owner.access_token)).body.org_id;
+  const k = Object.fromEntries((await post("/rest/v1/rpc/create_game", { p_org_id: org, p_display_name: "Sdk Card Game" }, SERVICE, SERVICE)).body.map((g) => [g.environment, g])).development;
+  const files = { "img/a.png": png(64, 64, 21), "img/av.png": png(256, 256, 22), "img/card.png": png(256, 358, 23), "img/card2.webp": png(300, 420, 24), "img/square.png": png(256, 256, 25) };
+  const run = (manifest) => publishManifest({ manifest, apiUrl: URL_, apiKey: ANON, appKey: k.app_key, secret: k.app_secret, readImage: async (p) => new Uint8Array(files[p]), sha256: sha });
+  const net = (r) => r.steps.find((s) => s.step === "achievements").detail;
+
+  const first = await run({ ...MANIFEST, cards: CARDS });
+  assert.equal(first.ok, true, JSON.stringify(first));
+  assert.deepEqual(net(first).cards, { created: 2, updated: 0, unchanged: 0, retired: 0 });
+
+  const square = await run({ ...MANIFEST, cards: [{ ...CARDS[0], image: "img/square.png" }] });
+  assert.equal(square.ok, false); assert.match(square.error, /card card_one: the image is a portrait PNG or WebP/);
+
+  const old = await run(MANIFEST);
+  assert.equal(old.ok, true, JSON.stringify(old));
+  assert.equal(net(old).cards, undefined, "no p_cards: the result has no cards part");
+  const active = () => execFileSync("psql", [DB, "-At", "-c", `select string_agg(card_key || ':' || status, ',' order by card_key) from card_definitions where app_key = '${k.app_key}'`], { encoding: "utf8" }).trim();
+  assert.equal(active(), "card_one:active,card_two:active", "an SDK publish without cards leaves them");
+
+  const again = await run({ ...MANIFEST, cards: [CARDS[0]] });
+  assert.deepEqual(net(again).cards, { created: 0, updated: 0, unchanged: 1, retired: 1 });
+  const empty = await run({ ...MANIFEST, cards: [] });
+  assert.deepEqual(net(empty).cards, { created: 0, updated: 0, unchanged: 0, retired: 1 });
+  assert.equal(active(), "card_one:retired,card_two:retired");
 });

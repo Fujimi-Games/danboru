@@ -13,13 +13,14 @@ import { settingsFromEnv } from "../src/context.js";
 const SECRET = "gjsk_" + "B".repeat(43);
 const PNG1 = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==", "base64");
 const dir = mkdtempSync(join(tmpdir(), "danboru-mcp-all-"));
-for (const f of ["a.png", "av.png", "r.png", "cover.png"]) writeFileSync(join(dir, f), PNG1);
+for (const f of ["a.png", "av.png", "card.png", "r.png", "cover.png"]) writeFileSync(join(dir, f), PNG1);
 const MANIFEST = {
   app: { display_name: "Fixture Game", listing: { pitch: "A pitch", tags: ["cat_a"], cover: "cover.png" } },
   configs: [{ key: "knob_a", display_name: "Knob A", data_type: "number", default: 1 }],
   resources: [{ key: "res_a", display_name: "Resource A", stackable: true, image: "r.png" }],
   avatars: [{ key: "av_one", display_name: "Avatar one", image: "av.png", unlock: "achievement" }],
   achievements: [{ key: "ach_one", display_name: "Achievement one", description: "Fixture", image: "a.png", points: 5, check: "server", avatar: "av_one" }],
+  cards: [{ key: "card_one", display_name: "Card one", image: "card.png" }],
   moderation: { restrictions: [{ key: "mute_a", display_name: "Restriction A" }] },
 };
 
@@ -47,12 +48,13 @@ async function connect(env, fetch) {
 }
 const call = async (client, name, args) => JSON.parse((await client.callTool({ name, arguments: args })).content[0].text);
 
-test("manifest_publish publishes app, configs, resources, achievements, avatars and moderation; store-page files are skipped outside production", async () => {
+test("manifest_publish publishes app, configs, resources, achievements, avatars, cards and moderation; store-page files are skipped outside production", async () => {
   const f = api("development");
   const { client, server } = await connect("development", f.fetch);
   const dry = await call(client, "manifest_publish", { app_key: "app_aaaaaaaa", manifest: MANIFEST, dry_run: true });
   assert.equal(dry.ok, true, JSON.stringify(dry));
-  assert.deepEqual(dry.data.would_publish, ["app", "configs", "resources", "achievements", "avatars", "moderation"]);
+  assert.deepEqual(dry.data.would_publish, ["app", "configs", "resources", "achievements", "avatars", "cards", "moderation"]);
+  assert.equal(dry.data.plan.cards, 1); assert.deepEqual(Object.keys(dry.data.plan.card_images), ["card_one"]);
   assert.deepEqual(dry.data.skipped_sections, []);
   assert.ok(!f.calls.some((c) => /publish_|resource-images/.test(c.url)), "a dry run writes nothing");
   const r = await call(client, "manifest_publish", { app_key: "app_aaaaaaaa", manifest: MANIFEST });
@@ -62,6 +64,7 @@ test("manifest_publish publishes app, configs, resources, achievements, avatars 
   for (const k of ["configs", "images", "resources", "achievements", "moderation"]) assert.ok(r.data[k], k);
   const net = f.calls.find((c) => c.url.endsWith("/rpc/publish_network_definitions")).body;
   assert.equal(net.p_achievements[0].key, "ach_one"); assert.equal(net.p_avatars[0].key, "av_one"); assert.match(net.p_achievements[0].image, /^[0-9a-f]{64}$/);
+  assert.deepEqual(Object.keys(net.p_cards[0]), ["key", "display_name", "image"]); assert.match(net.p_cards[0].image, /^[0-9a-f]{64}$/);
   assert.equal(net.p_secret, SECRET);
   assert.ok(!JSON.stringify(r).includes(SECRET));
   assert.ok(server.ctx.audit.some((x) => x.tool === "manifest_publish.achievements"));
@@ -97,4 +100,19 @@ test("manifest_publish: the app step's answer cannot overwrite environment, warn
   assert.equal(r.ok, true, JSON.stringify(r));
   assert.equal(r.data.environment, "development"); assert.ok(Array.isArray(r.data.warnings)); assert.deepEqual(r.data.skipped_sections, []);
   assert.equal(r.data.manifest_version, 3);
+});
+
+test("manifest_publish: an empty cards list is published (it retires every card); a manifest without cards sends no p_cards", async () => {
+  const f = api("development");
+  const { client } = await connect("development", f.fetch);
+  const dry = await call(client, "manifest_publish", { app_key: "app_aaaaaaaa", manifest: { cards: [] }, dry_run: true });
+  assert.equal(dry.ok, true, JSON.stringify(dry)); assert.deepEqual(dry.data.would_publish, ["cards"]);
+  const r = await call(client, "manifest_publish", { app_key: "app_aaaaaaaa", manifest: { cards: [] } });
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.deepEqual(f.calls.find((c) => c.url.endsWith("/rpc/publish_network_definitions")).body.p_cards, []);
+  const g = api("development");
+  const { client: c2 } = await connect("development", g.fetch);
+  const { cards, ...noCards } = MANIFEST;
+  assert.equal((await call(c2, "manifest_publish", { app_key: "app_aaaaaaaa", manifest: noCards })).ok, true);
+  assert.equal("p_cards" in g.calls.find((c) => c.url.endsWith("/rpc/publish_network_definitions")).body, false);
 });

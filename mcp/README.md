@@ -38,7 +38,7 @@ Namespaces `liveops_`, `analytics_` and `shing_` are reserved. They are not list
 
 ## What the platform accepts today
 
-`manifest_publish` sends what `danboru publish` sends: `app` (with the store page, `app.listing`), `profile`, `configs`, `resources`, `achievements`, `avatars` and `moderation`, uploading their images. Store-page files are stored only from a production app, which this server never writes to, so the step is reported as skipped. Every file is read and the whole manifest checked before anything is written. Other sections (events, properties, placements and so on) are listed as `skipped_sections`.
+`manifest_publish` sends what `danboru publish` sends: `app` (with the store page, `app.listing`), `profile`, `configs`, `resources`, `achievements`, `avatars`, `cards` and `moderation`, uploading their images. `cards` is the whole list: an empty list is published and retires every card; without the key the published cards are left as they are. Store-page files are stored only from a production app, which this server never writes to, so the step is reported as skipped. Every file is read and the whole manifest checked before anything is written. Other sections (events, properties, placements and so on) are listed as `skipped_sections`.
 
 ## Test
 

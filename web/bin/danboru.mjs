@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /* danboru: the developer tool of the Danboru web SDK.
  * validate, hash, diff, types, publish, init. Zero dependencies (Node 18.3 or later).
- * publish sends app details (with the store page), configs, resources, achievements, avatars and moderation restrictions,
+ * publish sends app details (with the store page), configs, resources, achievements, avatars, cards and moderation restrictions,
  * with their files, to the Metaru API.
  */
 import { readFile, writeFile, access } from "node:fs/promises";
@@ -26,8 +26,8 @@ Commands:
   hash <manifest>                   print the idempotency hash register() would use (--canonical prints the canonical JSON)
   diff <old> <new>                  list breaking and non-breaking changes to knobs (--fail-on-breaking: exit 1 on a breaking change)
   types <manifest> [-o file.d.ts]   generate typed config keys so get("key", default) is type-checked (--module <name>)
-  publish <manifest>                publish app details and store page, configs, resources, achievements, avatars and moderation
-                                    restrictions (uploading their files) with the app key and secret (--dry-run: send nothing)
+  publish <manifest>                publish app details and store page, configs, resources, achievements, avatars, cards and
+                                    moderation restrictions (uploading their files) with the app key and secret (--dry-run: send nothing)
   init [dir]                        write a commented manifest.mjs (--json writes manifest.json; --force overwrites)
 
 A manifest is a .json file or an .mjs/.js ES module whose default export (or named export "manifest") is the manifest object.
@@ -156,12 +156,13 @@ async function cmdPublish(v, pos) {
     out("DRY RUN: nothing was sent.");
     out("  would publish: " + [d.app && "app details", d.listing_fields.length && "store page (" + d.listing_files.length + " file(s))", d.profile && "profile", d.configs && d.configs + " config(s)",
       d.resources && d.resources + " resource(s) with " + d.images + " image(s)", d.achievements && d.achievements + " achievement(s)", d.avatars && d.avatars + " avatar(s)",
+      d.cards !== null && d.cards !== undefined && d.cards + " card(s) (the list replaces the game's cards)",
       d.moderation_restrictions && d.moderation_restrictions + " moderation restriction(s)",
       d.discord_links !== null && d.discord_links !== undefined && d.discord_links + " Discord link(s) (production key only; the list replaces the manifest's links)"].filter(Boolean).join(", "));
     if (d.listing_fields.length) out("  store page fields: " + d.listing_fields.join(", "));
     d.listing_files.forEach((x) => out("  store page " + x.field + ": " + x.path + " (" + x.bytes + " bytes)"));
     if (d.config_keys.length) out("  configs: " + d.config_keys.join(", "));
-    files(d.resource_images, "resource"); files(d.achievement_images, "achievement"); files(d.avatar_images, "avatar");
+    files(d.resource_images, "resource"); files(d.achievement_images, "achievement"); files(d.avatar_images, "avatar"); files(d.card_images || {}, "card");
     if (res.skipped.length) out("  not published by this step: " + res.skipped.join(", "));
     out(secret ? "  secret: the app secret is set (sent only in request bodies, never printed)." : "  secret: DANBORU_APP_SECRET is NOT set; a real publish would stop here.");
     return EXIT.ok;

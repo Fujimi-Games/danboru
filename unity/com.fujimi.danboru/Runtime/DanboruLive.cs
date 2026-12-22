@@ -446,7 +446,8 @@ namespace Fujimi.Danboru
                     var events = batch.Select(e => { var x = new Dictionary<string, object> { { "event_id", e["event_id"] }, { "key", e["key"] }, { "at", e["at"] }, { "actor_id", e["anonymous_id"] },
                         { "session_id", e["session_id"] }, { "purpose_id", e["purpose_id"] }, { "props", e["props"] } }; if (e.ContainsKey("login_id")) x["login_id"] = e["login_id"]; return (object)x; }).ToList();
                     var r = await Rpc("ingest_events", new Dictionary<string, object> { { "p_app_key", o.AppKey }, { "p_batch", new Dictionary<string, object> {
-                        { "sdk", new Dictionary<string, object> { { "name", "danboru-unity" }, { "version", GJ.SdkVersion } } }, { "events", events } } } });
+                        { "sdk", new Dictionary<string, object> { { "name", "danboru-unity" }, { "version", GJ.SdkVersion } } },
+                        { "sent_at", Iso(Now) }, { "events", events } } } });   // the server corrects this device's clock error from sent_at
                     var ids = new HashSet<string>(batch.Select(e => e["event_id"] as string));
                     Dictionary<string, object> answer = null;
                     if (r.Status >= 200 && r.Status < 300) { try { answer = GJJson.Obj(GJJson.Parse(r.Body ?? "")); } catch (FormatException) { answer = null; } }
@@ -782,8 +783,9 @@ namespace Fujimi.Danboru
         {
             return await NetworkList("network_achievements_list", "AchievementsList");
         }
-        /// <summary>Resources waiting for this player in this game (grant_id, source, feature_id, feature, action_id, campaign_id, note, earned_at, reward), or null when the call failed.
+        /// <summary>Resources and cards waiting for this player in this game (grant_id, source, feature_id, feature, action_id, campaign_id, note, earned_at, reward), or null when the call failed.
         /// source "backer": a Shing backer reward; "grant": given to this player on the Grants page; "campaign": given to everyone or an audience.
+        /// reward.kind "resource": grant reward.quantity; "card": a backer's numbered copy of a card the game declares (manifest cards), with reward.serial the copy number; give it in the game, then claim.
         /// Show the note. Call it after sign-in and on resume: a grant to an audience reaches the player the first time it is read while the grant runs.</summary>
         public async Task<List<object>> RewardsPending()
         {

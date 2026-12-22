@@ -22,7 +22,7 @@ All pages are in [docs/](docs/). Every JavaScript block in them is executed by t
 | [index](docs/index.md) | what Metaru is, the three ideas |
 | [install](docs/install.md) | install for a person or a coding agent |
 | [quickstart](docs/quickstart.md) | five minutes, web, then the real server |
-| [declaring-your-game](docs/declaring-your-game.md) | everything the console needs from a game: knobs, Locations, shops, resources, store page, achievements and avatars, profile, moderation |
+| [declaring-your-game](docs/declaring-your-game.md) | everything the console needs from a game: knobs, Locations, shops, resources, store page, achievements, avatars and cards, profile, moderation |
 | [accounts](docs/accounts.md) | player sign-in on the web and in Unity |
 | [concepts](docs/concepts.md) | knobs, features, definitions and overrides, events, environments, builds |
 | [declaring-knobs](docs/declaring-knobs.md) | the manifest, every field, constraints, schemas, rules, safety policy, versioning |

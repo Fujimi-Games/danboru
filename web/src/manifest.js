@@ -168,7 +168,7 @@ function checkLocation(loc, P) {
   }
 }
 const PLATFORM_FIELDS = ["config_id", "status", "origin", "schema_version", "manifest_hash"];
-const MANIFEST_SECTIONS = ["app", "events", "properties", "roleMappings", "configs", "progressDefinitions", "actionKeys", "scopeAxes", "purposes", "items", "entitlements", "placements", "products", "resources", "achievements", "avatars", "moderation", "profile", "discord"];
+const MANIFEST_SECTIONS = ["app", "events", "properties", "roleMappings", "configs", "progressDefinitions", "actionKeys", "scopeAxes", "purposes", "items", "entitlements", "placements", "products", "resources", "achievements", "avatars", "cards", "moderation", "profile", "discord"];
 
 /* ------------------------------------------------------------ small helpers */
 export function safeStringify(o) { try { return JSON.stringify(o); } catch (e) { return undefined; } }
@@ -674,6 +674,7 @@ export function validateManifest(m) {
   dup(actions, "key", "Action key");
   checkResources(arr("resources"), out);
   checkNetwork(arr("achievements"), arr("avatars"), events, out);
+  checkCards(arr("cards"), out);
   checkModeration(m.moderation, out);
   checkDiscord(m.discord, out);
   checkApp(m.app, out);
@@ -819,6 +820,26 @@ function checkNetwork(achievements, avatars, events, out) {
     } else P(at + ": check is server (your game server reports it) or rule (Metaru checks it from events)");
   });
   if (total > POINTS_CAP) P("achievements add up to " + total + " points; a game may have at most " + POINTS_CAP);
+}
+
+/* Cards: declared by the game, published with achievements and avatars. A studio attaches one to each Shing Feature;
+ * each backer gets a numbered copy, shown on the platform and listed to the game in rewards.pending() (kind "card", with its serial).
+ * The image is a portrait .png or .webp; its pixel size (at least 256 wide, height 1.3 to 1.5 times the width, at most 1024 a side)
+ * is checked by the server, which reads the uploaded file: this checker does not read image files. The list is the whole set:
+ * a card left out is retired (refused while a Feature open for pledges carries it); without a `cards` key cards are left as they are. */
+const CARD_FIELDS = ["key", "display_name", "image"];
+function checkCards(cards, out) {
+  const P = (x) => out.problems.push(x), seen = new Set();
+  if (cards.length > 500) P("cards: up to 500");
+  cards.forEach((c, i) => {
+    let at = "cards[" + i + "]";
+    if (!isObj(c)) { P(at + ": each card is an object"); return; }
+    if (typeof c.key !== "string" || !NETWORK_KEY.test(c.key)) P(at + ": key is lowercase letters, digits, underscore or dot, up to 40, starting with a letter");
+    else { at += " (" + c.key + ")"; if (seen.has(c.key)) P("Card '" + c.key + "' is declared twice"); seen.add(c.key); }
+    Object.keys(c).forEach((k) => { if (k.charAt(0) !== "_" && CARD_FIELDS.indexOf(k) < 0) P(at + ": '" + k + "' is not a card field (" + CARD_FIELDS.join(", ") + ")"); });
+    if (typeof c.display_name !== "string" || !c.display_name.trim() || c.display_name.trim().length > 80) P(at + ": display_name is 1 to 80 characters");
+    if (typeof c.image !== "string" || !/\.(png|webp)$/i.test(c.image)) P(at + ": image is the path of a portrait .png or .webp file (at least 256 pixels wide, 1.3 to 1.5 times as tall as wide, up to 1024 pixels a side), relative to the manifest");
+  });
 }
 
 /* App details and the store page (app.listing). The listing rules are the server's; the tag and platform keys come from two public lists

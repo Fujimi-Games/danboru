@@ -13,6 +13,7 @@ This page is the one place to read to make a game usable in the Metaru console. 
 | [Moderation](#4b-moderation-restrictions-and-grants) | Moderation › Take action: restriction types only your game can enforce | only the built-in access suspension and ban | `moderation` |
 | [App details and store page](#4c-app-details-and-store-page-app) | The game's name, icon and platforms; the store page shared with Shing and the Fujimi site | the game's name only | `app`, `app.listing` |
 | [Achievements and avatars](#4d-achievements-and-avatars) | Registry › Achievements and Avatars; the player network | empty lists | `achievements`, `avatars` |
+| [Cards](#cards) | Shing pledge rewards: the card a studio attaches to each Feature; each backer gets a numbered copy | no card to attach, so a Feature cannot open for pledges | `cards` |
 | [Player profile](#4e-player-profile) | Profile fields kept per player in your game, and how a guest's profile merges | no profile fields | `profile` |
 | [Discord links](#4f-discord-links-discord) | Your game's Shing features get threads, milestone posts and comments in your Discord forum channels | links are made by hand in Shing Creator › Discord, or not at all | `discord` |
 | [Events](#5-events) | Reports, audiences, metrics | empty charts | sent with `track()` |
@@ -54,7 +55,7 @@ assert.deepEqual(validateManifest(manifest).problems, []);
 Check it with `danboru validate metaru/manifest.mjs --strict`, then [publish it](#publish). Nothing reaches the console until you publish.
 
 - **Keep it in its own file.** If your game already bundles an older Danboru SDK (or the older `gamejarvis` copy) that checks its own manifest, keep the Metaru manifest in `metaru/manifest.mjs` (it may import your existing events and purposes) and check it with the current CLI. An older checker refuses sections it does not know (`resources`, `schema`, `layout`).
-- **Other sections.** `app` (the game's details and store page, section 4c) and `profile` (player profile fields, section 4e) are optional and published first; `achievements`, `avatars` (section 4d) and `moderation` (section 4b) are published after the resources; `events`, `properties`, `purposes` and `roleMappings` are checked but not published by this step (see [Events](#5-events)). `products` and `placements` are not for new games: products are made in the console, and placements are replaced by Locations and shops.
+- **Other sections.** `app` (the game's details and store page, section 4c) and `profile` (player profile fields, section 4e) are optional and published first; `achievements`, `avatars`, `cards` (section 4d) and `moderation` (section 4b) are published after the resources; `events`, `properties`, `purposes` and `roleMappings` are checked but not published by this step (see [Events](#5-events)). `products` and `placements` are not for new games: products are made in the console, and placements are replaced by Locations and shops.
 
 ## 1. Knobs
 
@@ -304,6 +305,30 @@ Your game reads the player's achievements with `achievements.list()` (Unity: `Ac
 
 Removing an achievement or avatar from the manifest retires it: players keep what they unlocked, and its key cannot be declared again.
 
+### Cards
+
+A card is a pledge reward on Shing that **your game makes**. The studio attaches exactly one card to each Shing Feature, and may add `reward` avatars; a Feature cannot open for pledges without its card. **Each card and each reward avatar belongs to one Feature**: for every new pledge, add a new card (and avatar, if wanted) to the manifest and run `danboru publish`. This is a data update; the game itself does not need a new release, as long as it shows rewards from `rewards.pending()` generically (image, name, number). **Once backers have pledged for a card, its `display_name` and `image` are frozen:** a publish that changes them is refused, so check the art before the Feature opens; for new art, declare a new card key. When a backer's pledge is charged they receive a numbered copy of the card (copy *n* of the Feature's copies). The copy is shown on their Shing and network profiles, and your game is told about it so the backer can use the card in the game too.
+
+```js
+// no-doctest: a fragment of the manifest (the cards section); keys and labels are placeholders
+cards: [
+  { key: "card_a", display_name: "Card A", image: "images/card_a.png" },
+  { key: "card_b", display_name: "Card B", image: "images/card_b.webp" },
+],
+```
+
+**Card fields**
+
+| Field | Rule |
+|---|---|
+| `key` | as for achievements; a retired key can never be used again |
+| `display_name` | 1 to 80 characters |
+| `image` | **required**: a portrait `.png` or `.webp`, at least 256 pixels wide, its height 1.3 to 1.5 times its width (for example 512 × 716), at most 1024 pixels a side and 1 MB |
+
+- **Image size is checked by the server.** `danboru validate` checks the file type by its name only; the server reads the uploaded file and refuses a card whose image is not portrait in that ratio (`card <key>: the image is a portrait PNG or WebP …`).
+- **Published with achievements and avatars** (one `publish_network_definitions` call). The `cards` list is the whole set: a card left out is retired (backers keep their copies; the key can never be declared again), and publishing refuses to retire a card that a Feature open for pledges carries. `cards: []` retires every card. A manifest **without** a `cards` key leaves the published cards as they are, so an older SDK keeps working.
+- **Honour it in the game.** Each copy also appears in `rewards.pending()` (Unity: `RewardsPending`) with `reward.kind: "card"`, `reward.key` (your card key), `quantity: 1` and `reward.serial` (the backer's copy number). Give the card to the player your game's way, then confirm with `rewards.claim(grant_id)`, exactly as for a resource reward ([api-reference](api-reference.md#rewards)).
+
 ## 4e. Player profile
 
 `profile` declares the fields your game keeps per player on their account, and how a guest's fields merge when the guest signs in to an existing account. It is published with the app details.
@@ -387,7 +412,7 @@ danboru publish metaru/manifest.mjs --env development
 
 Not yet supported, so plan around them: localised text in Layout fields (one language per field today), and a knob that is a bare list of numbers (use a `list` of objects).
 
-`publish` checks the manifest, reads every image, then sends in order: app details and profile (with the store page's media first, production only), knobs (with Locations, Layouts and shops), missing images, resources, achievements and avatars, moderation restrictions. It prints one line per step and stops at the first refusal. The app key decides the environment; `--env` only stops the publish when the key belongs to another one. More: [publishing](publishing.md).
+`publish` checks the manifest, reads every image, then sends in order: app details and profile (with the store page's media first, production only), knobs (with Locations, Layouts and shops), missing images, resources, achievements, avatars and cards, moderation restrictions. It prints one line per step and stops at the first refusal. The app key decides the environment; `--env` only stops the publish when the key belongs to another one. More: [publishing](publishing.md).
 
 **Check it arrived.** Open the console for that game and environment:
 
@@ -399,6 +424,7 @@ Not yet supported, so plan around them: localised text in Layout fields (one lan
 | resources | Store › Resources, with their images |
 | moderation restrictions | Moderation › Take action lists them for that game |
 | achievements and avatars | Registry › Achievements and Registry › Avatars |
+| cards | the `achievements` step's result: `cards: {created, updated, unchanged, retired}` |
 | store page (production only) | the game's Shing page, and `rpc/network_games_directory` ([section 4c](#4c-app-details-and-store-page-app)) |
 | events | Registry › Events, after the game sent them |
 
@@ -406,7 +432,7 @@ Not yet supported, so plan around them: localised text in Layout fields (one lan
 
 1. Read the game's code for what operators should be able to change, where it shows messages, what its shop screen draws, and what a player can receive. List them before writing anything.
 2. Write `metaru/manifest.mjs` with the parts above. Use the game's own words for keys and labels; no placeholder text.
-3. Put one image per resource, achievement and avatar in `metaru/images/`, exported from the game's own art.
+3. Put one image per resource, achievement, avatar and card in `metaru/images/`, exported from the game's own art.
 4. Make the code read the values: `get(key, default)` with the same default as the manifest, `getLocation`, `getShop`; report what each store returned (`reportStoreProducts`), and grant a product's contents when your store confirms the purchase.
 5. `danboru validate --strict` until it is clean; `danboru publish --dry-run`.
 6. Ask the owner before publishing to a shared environment; then publish and check the console as above.

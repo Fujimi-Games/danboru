@@ -52,7 +52,7 @@ export function postgrestRoutes(o) {
     moderation_appeal: (p) => ({ method: "POST", path: "/rest/v1/rpc/appeal_moderation", body: { p_action: p.body.action_id, p_statement: p.body.statement } }),
     events: (p) => ({
       method: "POST", path: "/rest/v1/rpc/ingest_events", keepalive: !!p.keepalive,
-      body: { p_app_key: o.appKey, p_batch: { sdk: p.body.sdk, events: (p.body.events || []).map((e) => {
+      body: { p_app_key: o.appKey, p_batch: { sdk: p.body.sdk, sent_at: p.body.sent_at, events: (p.body.events || []).map((e) => {
         const props = Object.assign({}, e.properties); const sid = props.$session_id; delete props.$session_id;
         return { event_id: e.event_id, key: e.event_key, at: e.ts, actor_id: e.anonymous_id || undefined, session_id: sid, purpose_id: e.purpose_id || undefined, login_id: e.login_id || undefined, props };
       }) } },

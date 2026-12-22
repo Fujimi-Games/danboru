@@ -22,7 +22,7 @@ openupm add com.fujimi.danboru
     { "name": "OpenUPM", "url": "https://package.openupm.com", "scopes": ["com.fujimi.danboru"] }
   ],
   "dependencies": {
-    "com.fujimi.danboru": "0.7.0"
+    "com.fujimi.danboru": "0.7.1"
   }
 }
 ```
@@ -30,7 +30,7 @@ openupm add com.fujimi.danboru
 **From Git** (Window > Package Manager > + > Add package from git URL):
 
 ```
-https://github.com/Fujimi-Games/danboru.git?path=/unity/com.fujimi.danboru#com.fujimi.danboru/0.7.0
+https://github.com/Fujimi-Games/danboru.git?path=/unity/com.fujimi.danboru#com.fujimi.danboru/0.7.1
 ```
 
 `?path=` must come before `#`. Pin a release tag (`com.fujimi.danboru/<version>`) so every machine gets the same version. Needs Git 2.14 or later on the PATH.

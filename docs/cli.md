@@ -88,7 +88,7 @@ danboru publish manifest.mjs --app-key app_xxxxxxxx --endpoint https://metaru.fu
 | `--dry-run` | Check the manifest and read the resource images; send nothing. |
 | `--json` | Machine-readable output. |
 
-The secret comes **only** from the `DANBORU_APP_SECRET` environment variable. `--secret` is refused. The older `GJ_*` names still work as aliases ([publishing](publishing.md#settings-names)). It publishes app details and profile (with the store page, production key only), knobs (with Locations, Layouts and shops), resources, achievements and avatars with their images, and moderation restrictions, one step after another, and stops at the first refusal; other sections are listed as skipped. An unreachable endpoint exits with code 3. Details and CI example: [publishing](publishing.md); what to declare: [declaring-your-game](declaring-your-game.md).
+The secret comes **only** from the `DANBORU_APP_SECRET` environment variable. `--secret` is refused. The older `GJ_*` names still work as aliases ([publishing](publishing.md#settings-names)). It publishes app details and profile (with the store page, production key only), knobs (with Locations, Layouts and shops), resources, achievements, avatars and cards with their images, and moderation restrictions, one step after another, and stops at the first refusal; other sections are listed as skipped. An unreachable endpoint exits with code 3. Details and CI example: [publishing](publishing.md); what to declare: [declaring-your-game](declaring-your-game.md).
 
 ## init
 

@@ -280,6 +280,7 @@ namespace Fujimi.Danboru.Tests
             for (int i = 0; i < 120; i++) c.Track("bulk_event", new Dictionary<string, object> { { "i", i } });
             await c.Flush();
             var sizes = r.Calls.Where(x => x.Fn == "ingest_events").Select(x => GJJson.Arr(GJJson.Obj(x.Body["p_batch"])["events"]).Count).ToList();
+            Check("each batch carries the time it was sent, by the device's clock", r.Calls.Where(x => x.Fn == "ingest_events").All(x => (string)GJJson.Obj(x.Body["p_batch"])["sent_at"] == clk.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ")), "");
             Check("events go in batches of at most 50", sizes.All(n => n <= 50) && sizes.Sum() >= 120, string.Join(",", sizes));
 
             r.Calls.Clear(); bool slow = true;
@@ -299,6 +300,18 @@ namespace Fujimi.Danboru.Tests
             clk.UtcNow = clk.UtcNow.AddSeconds(2); c.Tick();
             for (int i = 0; i < 20 && c.QueueLength > 0; i++) await Task.Yield();
             Check("after the backoff, Tick sends the events", c.QueueLength == 0, "left " + c.QueueLength);
+
+            // the intake's per-minute limit answers 429; the events stay queued and wait for the backoff
+            r.Calls.Clear();
+            r.Handle = (fn, b) => fn == "ingest_events" ? new HttpResult(429, "{\"code\":\"PT429\",\"message\":\"retry later\"}") : new HttpResult(200, "{}");
+            c.Track("a_thing"); await c.Flush();
+            tries = r.Calls.Count(x => x.Fn == "ingest_events");
+            r.Handle = (fn, b) => new HttpResult(200, "{}");
+            c.Tick();
+            Check("a 429 from the intake keeps the events and does not retry before the backoff", tries == 1 && c.QueueLength == 1 && r.Calls.Count(x => x.Fn == "ingest_events") == tries, "tries " + tries + " left " + c.QueueLength);
+            clk.UtcNow = clk.UtcNow.AddSeconds(2); c.Tick();
+            for (int i = 0; i < 20 && c.QueueLength > 0; i++) await Task.Yield();
+            Check("after a 429 and the backoff, Tick sends the events", c.QueueLength == 0, "left " + c.QueueLength);
             r.Handle = (fn, b) => new HttpResult(200, "<html>Sign in to the Wi-Fi</html>");
             c.Track("a_thing"); await c.Flush();
             Check("a 200 that is not the API's answer (a Wi-Fi portal) keeps the events", c.QueueLength == 1, "left " + c.QueueLength);

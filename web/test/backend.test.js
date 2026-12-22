@@ -156,3 +156,16 @@ test("a shop the game declares and the console publishes reaches getShop through
   assert.deepEqual((await iosPlayer.getShop("shop_q")).pages[0].sections.map((x) => x.section_id), ["sec_q1top", "sec_q1evnt"], "the event reaches an iOS player: its section is there");
   assert.deepEqual((await gj.getShop("shop_q")).pages[0].sections.map((x) => x.section_id), ["sec_q1top"], "a web player outside the event does not get it");
 });
+
+test("a device whose clock is days off files its events at the right time", { skip: !up && "local backend not running" }, async () => {
+  const studio = await rpc("create_studio", { p_display_name: "Sdk Clock Studio" });
+  const game = Object.fromEntries((await rpc("create_game", { p_org_id: studio[0].org_id, p_display_name: "Sdk Clock Game" })).map((g) => [g.environment, g]));
+  const k = game.development;
+  const transport = fetchTransport({ endpoint: URL_, headers: { apikey: ANON, Authorization: "Bearer " + ANON }, routes: postgrestRoutes({ appKey: k.app_key }) });
+  for (const [key, days] of [["clock_ahead", 3], ["clock_behind", -40]]) {
+    const gj = createDanboru({ window: null, storage: null });
+    await gj.init({ apiKey: k.app_key, transport, now: () => Date.now() + days * 864e5, consent: { purposes: [{ purpose_id: "p_one", display_name: "One", lawful_basis: "consent", exemption_class: "none" }], defaultPurpose: "p_one" } });
+    gj.consent.grant("p_one"); gj.track(key); await gj.flush(); gj.destroy();
+    assert.equal(sql(`select abs(extract(epoch from (received_at - at))) < 60 from events where app_key = '${k.app_key}' and event_key = '${key}'`), "t", key);
+  }
+});
