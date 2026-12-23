@@ -22,7 +22,7 @@ openupm add com.fujimi.danboru
     { "name": "OpenUPM", "url": "https://package.openupm.com", "scopes": ["com.fujimi.danboru"] }
   ],
   "dependencies": {
-    "com.fujimi.danboru": "0.7.1"
+    "com.fujimi.danboru": "0.8.0"
   }
 }
 ```
@@ -30,7 +30,7 @@ openupm add com.fujimi.danboru
 **From Git** (Window > Package Manager > + > Add package from git URL):
 
 ```
-https://github.com/Fujimi-Games/danboru.git?path=/unity/com.fujimi.danboru#com.fujimi.danboru/0.7.1
+https://github.com/Fujimi-Games/danboru.git?path=/unity/com.fujimi.danboru#com.fujimi.danboru/0.8.0
 ```
 
 `?path=` must come before `#`. Pin a release tag (`com.fujimi.danboru/<version>`) so every machine gets the same version. Needs Git 2.14 or later on the PATH.
@@ -165,6 +165,10 @@ int magazine = Danboru.Get("magazine.base", 40);            // your coded defaul
 var items = await Danboru.GetLocation("home.top");           // draw each item with item.Layout and item.Fields
 if (items.Count > 0) Danboru.MarkOverlayShown("home.top", items[0]);
 var shop = await Danboru.GetShop("store");                   // null until the studio publishes it
+foreach (var o in GJJson.Arr(GJJson.Obj(GJJson.Obj(shop?["placements"])?["spot_top"])?["offers"]) ?? new List<object>()) {
+    var offer = GJJson.Obj(o);                               // offer["layout"] says how to draw offer["fields"]
+    Danboru.MarkOfferShown("spot_top", offer);               // when it is on screen; then TrackOfferClick or TrackOfferDismiss
+}
 foreach (var b in Danboru.GetBundles()) Debug.Log(b.Label);
 var achievements = await Danboru.AchievementsList();         // with the player's progress; needs a signed-in player
 ```
@@ -179,6 +183,17 @@ var achievements = await Danboru.AchievementsList();         // with the player'
 - Shops give a product only to players whose store has confirmed it. Set `Store` (iOS and Android are set for you), and after loading your store's products call `Danboru.ReportStoreProducts(store, foundIds, missingIds)`. A delivered product carries `store_id` for the player's store.
 - Events go in batches of up to 50 (`MaxBatch`); the queue is kept on the device only once the storage purpose (`StoragePurpose`, default `DefaultPurpose`) is granted.
 - Platform names sent: `pc` (Windows, macOS, Linux, the Editor), `ios`, `android`, `web`.
+
+## Capture a screen
+
+The console shows your store as it is: a picture of each screen with the spots that take offers ([Shops](../../docs/placements-and-motd.md#shops-screens-with-placements-filled-with-offers)). Take it from the Editor:
+
+1. Add **Danboru Capture Tag** to the parts of the screen: `Section` with a key you choose, or `Mark` with the key of the placement or Location. A mark inside a tagged section belongs to it. Give the marks of a popup a `Layer`.
+2. Set the Game view to the size of one variant, enter Play Mode with a test account (the picture must show no player data) and open the screen.
+3. **Window > Danboru > Capture Screen**: the screen key, the variant key, **Capture**. For a popup, open it, fill in the layer key and press **Add layer**. Repeat per variant.
+4. Commit the files in `metaru/screens/` and name the `.json` ones in the manifest's `screen.captures`. Publish with the `danboru` CLI: the Unity publisher sends app details only.
+
+UI objects are measured by their `RectTransform`, other objects by their `Renderer`. For UI Toolkit or custom drawing, set `tag.ScreenRect` to a function that returns the rectangle in screen pixels from the bottom left. The picture is what the Game view shows, so make the Game view tall enough for a screen that scrolls. In a build the component holds its data and does nothing.
 
 ## Testing your integration
 

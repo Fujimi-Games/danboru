@@ -6,18 +6,19 @@
 import { fetchTransport, postgrestRoutes, mockTransport, toMockManifest } from "./transports.js";
 import {
   validateManifest, checkValue, validateGuardrails, normalizeManifest, canonicalJson, hashManifest, defaultSha256, fnv, clone, safeStringify,
-  SYSTEM_PURPOSE, EVENT_KEY, DISCORD_POST_KINDS,
+  SYSTEM_PURPOSE, EVENT_KEY, TARGET_KEY, DISCORD_POST_KINDS,
 } from "./manifest.js";
 
 export { fetchTransport, postgrestRoutes, mockTransport, toMockManifest, validateManifest, checkValue, validateGuardrails, hashManifest, DISCORD_POST_KINDS };
-export const SDK_VERSION = "0.9.0";
+export const SDK_VERSION = "0.10.0";
 
 const CONSENT_STATES = ["granted", "denied", "withdrawn", "objected", "unset"];
 const PROGRESS_STATUSES = ["start", "complete", "fail"];
 const ERROR_KINDS = ["crash", "anr", "oom", "non_fatal"];
 /* $ events this SDK may send. $identify, $user_properties_set and $config_coverage are SDK proposals the platform does not define yet. */
 const SYSTEM_EVENTS = ["$install", "$session_start", "$session_end", "$purchase", "$ad_revenue", "$crash", "$attribution", "$progress", "$performance", "$resource_flow",
-  "$exposure", "$override_exposure", "$bundle_join", "$identify", "$user_properties_set", "$config_coverage", "$overlay_impression", "$overlay_click", "$overlay_dismiss"];
+  "$exposure", "$override_exposure", "$bundle_join", "$identify", "$user_properties_set", "$config_coverage", "$overlay_impression", "$overlay_click", "$overlay_dismiss",
+  "$offer_impression", "$offer_click", "$offer_dismiss"];
 const MAX_EVENT_CHARS = 32000;
 const MAX_STACK_CHARS = 4000;
 const MAX_CRASHES_PER_SESSION = 25;
@@ -329,7 +330,7 @@ export function createDanboru(host) {
     if (!result.ok) { result.problems.forEach((p) => warn("manifest_invalid", p)); return Promise.resolve(Object.assign(result, { sent: false })); }
     const m = normalizeManifest(manifest);
     /* a client cannot publish: its definitions are 'observed' until the developer publish step */
-    if (opts && opts.environment === "production") warnOnce("register_production", "register() from a running client only produces 'observed' definitions. Publish the manifest with `danboru publish` (app key and secret, from your machine or CI) so the console can use it.");
+    if (opts && opts.environment === "production") warnOnce("register_production", "register() from a running client only produces 'observed' definitions. Publish the manifest with `danboru publish` so the console can use it.");
     S.manifest = m; const seq = ++S.registerSeq;
     (m.events || []).forEach((e) => { if (e.purpose) S.eventPurposes[e.key] = e.purpose; });
     (m.progressDefinitions || []).forEach((p) => { S.progress[p.key] = p; });
@@ -612,15 +613,16 @@ export function createDanboru(host) {
     return cached ? clone(cached.body) : null;
   }
 
-  /* ------------------------------------------------------------ Shops: the console arranges, the game draws */
-  const SHOP_KEY = /^[a-z][a-z0-9_.]{0,254}$/;   /* a config key as the server accepts it */
-  /* getShop(shopKey): the published layout of a shop the game declared ($shop), or null when nothing is published or the shop is not in this build.
-     Since Live Ops hooks the answer is per player: sections and blocks that follow an event are in it only while the event reaches this player.
+  /* ------------------------------------------------------------ Shops: the game owns the screen, the studio fills its placements with offers */
+  /* getShop(shopKey): { shop_key, shop_version, etag, placements: { <key>: { offers: [{ offer_id, layout, fields }] } } } of a shop the game declared
+     ($shop), or null when nothing is published or the shop is not in this build. Every placement of this build is there, best offer first and at
+     most max_offers; an empty list means the game draws what it shows without an offer.
+     The answer is per player: an offer that follows a Live Ops event is in it only while the event reaches this player.
      It is kept per player and shop key (reset() clears it); offline or on a server error, the last answer of this session for this player is returned.
      A 304 reuses the kept answer where the route supports If-None-Match; resolve_shop through postgrestRoutes answers in full each time. */
   async function getShop(shopKey) {
     if (!opts) { warn("not_initialized", "getShop needs init() first."); return null; }
-    if (typeof shopKey !== "string" || !SHOP_KEY.test(shopKey)) { warn("bad_shop_key", "getShop needs the key of a shop the game declared with schema '$shop'."); return null; }
+    if (typeof shopKey !== "string" || !TARGET_KEY.test(shopKey)) { warn("bad_shop_key", "getShop needs the key of a shop the game declared with schema '$shop'."); return null; }
     const ck = (S.playerId || "") + "|" + S.anonId + "|" + shopKey;
     const cached = S.shops[ck];
     const out = (sh) => (sh ? addUrls(clone(sh), assetBase()) : null);
@@ -639,6 +641,25 @@ export function createDanboru(host) {
     warnOnce("shop_status:" + res.status, "getShop('" + shopKey + "') was answered with status " + res.status + "; the last answer is used.");
     return out(cached && cached.body);
   }
+
+  /* the products of an offer, wherever its layout puts them (list entries included) */
+  function skusOf(v, out) {
+    if (Array.isArray(v)) v.forEach((x) => skusOf(x, out));
+    else if (v && typeof v === "object") { if (typeof v.sku === "string" && typeof v.purchase === "string") out.add(v.sku); else Object.keys(v).forEach((k) => skusOf(v[k], out)); }
+    return out;
+  }
+  /* sku is sent when it is certain: the one the game names, else the offer's product when it has exactly one */
+  function offerEvent(eventKey, placementKey, offer, sku) {
+    if (!opts) { warn("not_initialized", eventKey + " needs init() first; nothing was recorded."); return null; }
+    if (typeof placementKey !== "string" || !placementKey || !offer || typeof offer.offer_id !== "string" || !offer.offer_id) { warn("offer_event_invalid", eventKey + " needs a placement key and an offer from getShop()."); return null; }
+    touch();
+    const all = Array.from(skusOf(offer.fields, new Set()));
+    const one = typeof sku === "string" && sku ? sku : all.length === 1 ? all[0] : null;
+    return enqueue(eventKey, Object.assign({ placement_key: placementKey, offer_id: offer.offer_id }, one ? { sku: one } : {}), {});
+  }
+  const markOfferShown = (placementKey, offer) => offerEvent("$offer_impression", placementKey, offer);
+  const trackOfferClick = (placementKey, offer, sku) => offerEvent("$offer_click", placementKey, offer, sku);
+  const trackOfferDismiss = (placementKey, offer) => offerEvent("$offer_dismiss", placementKey, offer);
 
   /* ------------------------------------------------------------ store availability */
   const STORES = ["steam", "app_store", "google_play", "epic", "stripe"];
@@ -881,7 +902,7 @@ export function createDanboru(host) {
     },
     get, getKnobGroup, explain,
     onConfigChange(keys, fn) { const h = { keys: keys === null || keys === undefined || keys === "*" ? null : [].concat(keys), fn }; changeHandlers.push(h); return () => remove(changeHandlers, h); },
-    getBundles, getMotd, markMotdShown, getPlacement, getLocation, getShop, reportStoreProducts, markOverlayShown, trackOverlayClick, trackOverlayDismiss,
+    getBundles, getMotd, markMotdShown, getPlacement, getLocation, getShop, markOfferShown, trackOfferClick, trackOfferDismiss, reportStoreProducts, markOverlayShown, trackOverlayClick, trackOverlayDismiss,
     setLogin,
     achievements: { list: achievementsList },
     rewards: { pending: rewardsPending, claim: rewardsClaim },

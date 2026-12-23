@@ -4,6 +4,8 @@ import { readFileSync } from "node:fs";
 import { validateManifest, checkValue, validateGuardrails, hashManifest } from "../src/danboru.js";
 import { normalizeManifest, canonicalJson } from "../src/manifest.js";
 import manifestB from "../fixtures/manifest_b.mjs";
+import { GAMES, configsOf, mistakesOf, broken } from "../testlib/screens.js";
+import { expandCaptures } from "../src/captures.js";
 
 const manifestA = JSON.parse(readFileSync(new URL("../fixtures/manifest_a.json", import.meta.url), "utf8"));
 const base = (extra) => Object.assign({ key: "k1", behaviour: "b", data_type: "number", default: 1 }, extra);
@@ -262,37 +264,71 @@ test("Layouts, Locations and config parameters are checked as the server checks 
   assert.deepEqual(stray.problems, []); assert.ok(stray.warnings.some((w) => /location is ignored/.test(w)));
 });
 
-test("Shops ($shop) and the product parameter are checked as the server checks them", () => {
-  const LAY = (params = [{ key: "pick", type: "product", required: true }, { key: "cap", type: "text" }]) => ({ key: "lay_a", behaviour: "b", data_type: "json", schema: "$layout", layout: { params } });
-  const SHOP = (shop = { blocks: ["lay_a"], max_pages: 3 }, extra = {}) => Object.assign({ key: "shop_a", behaviour: "b", data_type: "json", schema: "$shop", shop }, extra);
+test("Shops, placements, screens and option pictures are checked as the server checks them (two vocabularies)", () => {
+  for (const V of GAMES) {
+    const all = configsOf(V, { portrait: "a.png", wide: "b.webp", option: "c.jpg" });
+    assert.deepEqual(validateManifest({ configs: all }), { ok: true, problems: [], warnings: [] });
+    for (const [name, key, change] of mistakesOf(V)) assert.equal(validateManifest({ configs: broken(all, key, change) }).ok, false, V.shop + ": " + name);
+    const old = validateManifest({ configs: broken(all, V.shop, (c) => { c.shop = { blocks: [V.big] }; }) });
+    assert.ok(old.problems.some((p) => /are gone: a shop lists its screens/.test(p)), "the old format is refused with what to do instead");
+    /* paths, which only the SDK sees */
+    for (const [key, change] of [[V.screens[0], (c) => { c.screen.variants[0].picture = "a.gif"; }], [V.small, (c) => { c.layout.params[1].options[0].image = "f".repeat(64); }]]) assert.equal(validateManifest({ configs: broken(all, key, change) }).ok, false);
+    const unmarked = validateManifest({ configs: broken(all, V.screens[1], (c) => { delete c.screen.marks; }) });
+    assert.deepEqual(unmarked.problems, []); assert.equal(unmarked.warnings.length, 1); assert.match(unmarked.warnings[0], /no screen marks this placement/);
+  }
+});
+
+test("a screen named by capture files: its shape, reading the files, and what goes wrong", async () => {
+  const V = GAMES[0], all = configsOf(V, { portrait: "a.png", wide: "b.png", option: "c.png" });
+  const withCaptures = (screen) => broken(all, V.screens[0], (c) => { c.screen = screen; });
+  const names = { variants: { phone: "Phone" }, sections: { top_part: "Top" }, layers: { over: "Over" } };
+  const cap = (variant, width, height, extra) => ({ danboru_capture: 1, screen: V.screens[0], variant, width, height, picture: variant + ".png", sections: { top_part: [0, 0, 30, 30] }, marks: [{ target: V.wide, section: "top_part", rect: [1, 1, 5, 5] }], ...extra });
+  const files = { "m/one.json": cap("phone", 36, 80, { marks: [{ target: V.wide, section: "top_part", rect: [1, 1, 5, 5] }, { target: V.loc, layer: "over", rect: [2, 2, 6, 6] }] }), "m/two.json": cap("tablet", 128, 72) };
+  const read = async (p) => { if (!(p in files)) throw Object.assign(new Error("no"), { code: "ENOENT" }); return typeof files[p] === "string" ? files[p] : JSON.stringify(files[p]); };
+  const manifest = { configs: withCaptures({ captures: ["m/one.json", "m/two.json"], names }) };
+  assert.deepEqual(validateManifest(manifest), { ok: true, problems: [], warnings: [] }, "before the files are read, nothing is guessed about marks");
+  const x = await expandCaptures(manifest, read);
+  assert.deepEqual(x.problems, []); assert.deepEqual(validateManifest(x.manifest), { ok: true, problems: [], warnings: [] });
+  assert.deepEqual(x.manifest.configs.find((c) => c.key === V.screens[0]).screen, {
+    variants: [{ key: "phone", display_name: "Phone", width: 36, height: 80, picture: "m/phone.png" }, { key: "tablet", width: 128, height: 72, picture: "m/tablet.png" }],
+    sections: [{ key: "top_part", display_name: "Top", rects: { phone: [0, 0, 30, 30], tablet: [0, 0, 30, 30] } }],
+    marks: [{ target: V.wide, section: "top_part", rects: { phone: [1, 1, 5, 5], tablet: [1, 1, 5, 5] } }, { target: V.loc, layer: { key: "over", display_name: "Over" }, rects: { phone: [2, 2, 6, 6] } }] });
+  assert.ok(manifest.configs.find((c) => c.key === V.screens[0]).screen.captures, "the caller's manifest is not changed");
+  for (const [why, change] of [[/cannot read the capture m\/two.json \(ENOENT\)/, () => { delete files["m/two.json"]; }], [/not valid JSON/, () => { files["m/two.json"] = "{"; }], [/not a capture file/, () => { files["m/two.json"] = {}; }],
+    [/capture of the screen 'x'/, () => { files["m/two.json"] = cap("tablet", 1, 1, { screen: "x" }); }], [/already in another capture/, () => { files["m/two.json"] = cap("phone", 1, 1); }],
+    [/in the same folder/, () => { files["m/two.json"] = cap("tablet", 1, 1, { picture: "../../secret.png" }); }], [/another section or layer/, () => { files["m/two.json"] = cap("tablet", 128, 72, { marks: [{ target: V.wide, rect: [1, 1, 2, 2] }] }); }]]) {
+    change(); const r = await expandCaptures(manifest, read); assert.equal(r.problems.length, 1, String(why)); assert.match(r.problems[0], why);
+  }
+  files["m/two.json"] = cap("tablet", 128, 72);
+  assert.match((await expandCaptures({ configs: withCaptures({ captures: ["m/two.json"], names }) }, read)).problems.join(), /names 'phone', which is in none/);
+  /* what stands next to captures is checked on the way through both steps, as validate and publish take them */
+  const both = async (screen) => { const e = await expandCaptures({ configs: withCaptures(screen) }, read); return e.problems.concat(validateManifest(e.manifest).problems); };
+  const list = ["m/one.json", "m/two.json"];
+  assert.deepEqual(await both({ captures: list, names }), []);
+  for (const bad of [{ captures: list, marks: [{ target: "nowhere" }] }, { captures: list, foo: 1 }, { captures: list, names: { variant: { phone: "P" } } }]) assert.ok((await both(bad)).length, JSON.stringify(bad));
+  assert.match((await both({ captures: ["m\\one.json"] })).join(), /with \/, not/);
+  for (const bad of [{ captures: [] }, { captures: ["a.png"] }, { captures: ["a.json", "a.json"] }, { captures: ["a.json"], marks: [] }, { captures: ["a.json"], names: { other: {} } }, { captures: ["a.json"], names: { variants: { a: 1 } } }])
+    assert.equal(validateManifest({ configs: withCaptures(bad) }).ok, false, JSON.stringify(bad));
+});
+
+test("the product parameter", () => {
   const m = (...configs) => validateManifest({ configs });
-  assert.deepEqual(m(LAY(), SHOP()).problems, []);
-  assert.deepEqual(m(LAY(), SHOP(undefined)).problems, [], "no shop object: every Layout, 10 pages");
-  assert.deepEqual(m(LAY(), SHOP({})).problems, []);
-  for (const [name, bad] of [
-    ["a default value", m(LAY(), SHOP(undefined, { default: {} }))],
-    ["data_type number", m(LAY(), SHOP(undefined, { data_type: "number" }))],
-    ["blocks naming something that is not a $layout", m(LAY(), SHOP({ blocks: ["lay_a", "lay_z"] }))],
-    ["max_pages of 0", m(LAY(), SHOP({ max_pages: 0 }))],
-    ["max_pages of 2.5", m(LAY(), SHOP({ max_pages: 2.5 }))],
-    ["max_pages of 21", m(LAY(), SHOP({ max_pages: 21 }))],
-    ["an unknown attribute", m(LAY(), SHOP({ pages: [] }))],
-    ["a layout listed twice", m(LAY(), SHOP({ blocks: ["lay_a", "lay_a"] }))],
-    ["an empty blocks list", m(LAY(), SHOP({ blocks: [] }))],
-    ["shop: null (the server refuses it; leave it out instead)", m(LAY(), SHOP(null))],
-    ["a product parameter with options", m(LAY([{ key: "pick", type: "product", options: [{ value: "x" }] }]), SHOP())],
-    ["a product default that is not a SKU", m({ key: "c", behaviour: "b", data_type: "json", default: { pick: 3 }, params: [{ key: "pick", type: "product" }] })],
-  ]) assert.ok(bad.problems.length > 0, name);
+  const LAY = (params) => ({ key: "lay_a", behaviour: "b", data_type: "json", schema: "$layout", layout: { params } });
+  assert.deepEqual(m(LAY([{ key: "pick", type: "product", required: true }])).problems, []);
+  assert.ok(m(LAY([{ key: "pick", type: "product", options: [{ value: "x" }] }])).problems.length, "with options");
+  assert.ok(m({ key: "c", behaviour: "b", data_type: "json", default: { pick: 3 }, params: [{ key: "pick", type: "product" }] }).problems.length, "a default that is not a SKU");
   assert.deepEqual(m({ key: "c", behaviour: "b", data_type: "json", default: { pick: "sku_one" }, params: [{ key: "pick", type: "product" }] }).problems, [], "a product default is a SKU (the server checks it is active)");
-  assert.ok(m(LAY(), SHOP(undefined, { params: [{ key: "f", type: "text" }] })).warnings.some((w) => /params is ignored/.test(w)), "params on a shop only warns");
-  const stray = m({ key: "c", behaviour: "b", data_type: "json", default: null, shop: { max_pages: 2 } });
+  const V = GAMES[0], all = configsOf(V, { portrait: "a.png", wide: "b.png", option: "c.png" });
+  assert.ok(validateManifest({ configs: broken(all, V.shop, (c) => { c.params = [{ key: "f", type: "text" }]; }) }).warnings.some((w) => /params is ignored/.test(w)), "params on a shop only warns");
+  const stray = m({ key: "c", behaviour: "b", data_type: "json", default: null, shop: { screens: ["x"] } });
   assert.deepEqual(stray.problems, []); assert.ok(stray.warnings.some((w) => /shop is ignored/.test(w)));
 });
 
 test("a Layout or a shop without a default gives no warning; another json knob without one does", () => {
   const r = validateManifest({ configs: [
     { key: "lay_x", display_name: "X", behaviour: "b", data_type: "json", schema: "$layout", layout: { params: [{ key: "t", type: "text" }] } },
-    { key: "shop_x", display_name: "S", behaviour: "b", data_type: "json", schema: "$shop" },
+    { key: "shop_x", display_name: "S", behaviour: "b", data_type: "json", schema: "$shop", shop: { screens: ["scr_x"] } },
+    { key: "scr_x", display_name: "C", behaviour: "b", data_type: "json", schema: "$screen", screen: { captures: ["a.json"] } },
     { key: "k_x", display_name: "K", behaviour: "b", data_type: "number" }] });
   assert.deepEqual(r.problems, []);
   assert.deepEqual(r.warnings.filter((w) => /default is missing/.test(w)).length, 1);

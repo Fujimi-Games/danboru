@@ -4,6 +4,16 @@ All notable changes to this package. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-23
+
+### Changed
+- **Breaking:** `GetShop` answers `placements`, each with its `offers` (`offer_id`, `layout`, `fields`), in place of `pages`, `sections` and `blocks`. A product field carries `price`, the studio's base price.
+
+### Added
+- `MarkOfferShown`, `TrackOfferClick` and `TrackOfferDismiss` on `Danboru` and `DanboruClient`.
+- `Window > Danboru > Capture Screen` and the `Danboru Capture Tag` component: a picture of the Game view and the rectangles of its tagged parts, in the files the manifest names under `screen.captures`. From code: `DanboruCapture.Capture` (Editor only).
+- The package lists the built-in modules the capture uses: `imageconversion`, `screencapture`, `ui`.
+
 ## [0.7.1] - 2026-12-22
 
 ### Fixed

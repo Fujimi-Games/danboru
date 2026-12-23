@@ -186,6 +186,43 @@ namespace Fujimi.Danboru.Editor.Tests
             Assert.IsTrue(GJPublisher.Publish(s, FixtureA(), " ", t).GetAwaiter().GetResult().Error.Contains("secret"));
         }
 
+        static DanboruCapture.Part Part(bool section, string key, float x0, float y0, float x1, float y1, string inSection = null, string layer = null)
+        { return new DanboruCapture.Part { Section = section, Key = key, X0 = x0, Y0 = y0, X1 = x1, Y1 = y1, InSection = inSection, Layer = layer }; }
+
+        [TestCase("scr.front", "tall", "part_a", "spot_a", "spot_b", "over")]
+        [TestCase("view_one", "v1", "q", "zeta.wall", "xylo", "top")]
+        public void CaptureWritesTheFilesTheManifestReads(string screen, string variant, string section, string mark, string popupMark, string layer)
+        {
+            var folder = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "danboru-capture-" + Guid.NewGuid());
+            var shot = new Texture2D(40, 30, TextureFormat.RGBA32, false);
+            try
+            {
+                var parts = new List<DanboruCapture.Part> { Part(true, section, -5, 0, 40, 15.4f), Part(false, mark, 1, 2, 11, 7, section), Part(false, mark, 20, 2, 25, 9, section), Part(false, "gone", 50, 0, 60, 5), Part(false, popupMark, 0, 0, 5, 5, "absent", layer) };
+                var early = new DanboruCapture.Result(); DanboruCapture.Write(shot, parts, screen, variant, layer, folder, early);
+                Assert.IsFalse(early.Ok); StringAssert.Contains("first, then its layer", early.Error);
+                var r = new DanboruCapture.Result(); DanboruCapture.Write(shot, parts.GetRange(0, 4), screen, variant, null, folder, r);
+                Assert.IsTrue(r.Ok, r.Error); Assert.AreEqual(2, r.Files.Count); Assert.AreEqual(2, r.Warnings.Count, string.Join("|", r.Warnings));
+                var file = System.IO.Path.Combine(folder, screen + "." + variant + ".json");
+                var c = GJJson.Obj(GJJson.Parse(System.IO.File.ReadAllText(file)));
+                Assert.AreEqual(screen + "." + variant + ".png", c["picture"]); Assert.IsTrue(System.IO.File.Exists(System.IO.Path.Combine(folder, (string)c["picture"])));
+                Assert.AreEqual("[1,\"" + screen + "\",\"" + variant + "\",40,30]", GJJson.Write(new List<object> { c["danboru_capture"], c["screen"], c["variant"], c["width"], c["height"] }));
+                Assert.AreEqual("{\"" + section + "\":[0,0,40,15]}", GJJson.Write(c["sections"]));
+                string first = "{\"target\":\"" + mark + "\",\"section\":\"" + section + "\",\"rect\":[1,2,24,7]}";
+                Assert.AreEqual("[" + first + "]", GJJson.Write(c["marks"]));
+                for (int i = 0; i < 2; i++) { var l = new DanboruCapture.Result(); DanboruCapture.Write(shot, parts, screen, variant, layer, folder, l); Assert.IsTrue(l.Ok, l.Error); }
+                c = GJJson.Obj(GJJson.Parse(System.IO.File.ReadAllText(file)));
+                Assert.AreEqual("[" + first + ",{\"target\":\"" + popupMark + "\",\"layer\":\"" + layer + "\",\"rect\":[0,0,5,5]}]", GJJson.Write(c["marks"]), "the layer is added once, and the rest is kept");
+            }
+            finally { UnityEngine.Object.DestroyImmediate(shot); if (System.IO.Directory.Exists(folder)) System.IO.Directory.Delete(folder, true); }
+        }
+
+        [Test]
+        public void CaptureRefusesBadKeysAndEditMode()
+        {
+            foreach (var k in new[] { new[] { "../x", "v", null, "screen key" }, new[] { "s", "a/b", null, "variant key" }, new[] { "s", "v", "..", "layer key" }, new[] { "s", "v", null, "Play Mode" } })
+            { DanboruCapture.Result r = null; DanboruCapture.Capture(k[0], k[1], k[2], null, x => r = x); Assert.IsFalse(r.Ok); StringAssert.Contains(k[3], r.Error); }
+        }
+
         // Real boundary: needs the local backend and an app made with backend/tests/create-app.mjs.
         [UnityTest]
         public IEnumerator PublishesToTheLocalBackend()

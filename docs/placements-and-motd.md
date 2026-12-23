@@ -109,30 +109,86 @@ A `json` knob that declares `params` gets a form in the console built from them,
 | `html` | HTML text (`max_length` up to 50,000) | a string. The platform does not check or clean it: render it safely, for example in a sandboxed frame. |
 | `number` | a number (`min`, `max`, `integer`) | a number |
 | `boolean` | yes or no | `true` or `false` |
-| `choice` | one of your `options` (`{ value, display_name }`) | the option's `value` |
+| `choice` | one of your `options` (`{ value, display_name, image? }`) | the option's `value` |
 | `image` | an uploaded PNG, JPEG or WebP (up to 2 MB) | `{ asset_id, path, width, height, url }` |
 | `action` | one of the parameter's `actions` (`{ key, display_name }`) | `{ type: "game", key }` |
-| `product` | one of the studio's live products, made in the console from your resources ([declaring-your-game](declaring-your-game.md#4-resources)); a manifest default is the SKU | `{ sku, product_type, purchase, period, display_name, description, image, contents }`, each content with its resource's name, quantity and image (with `url`). Price and store listings stay with the store. When the product is retired, a shop block or item that requires it stops being delivered. |
+| `product` | one of the studio's live products, made in the console from your resources ([declaring-your-game](declaring-your-game.md#4-resources)); a manifest default is the SKU | `{ sku, product_type, purchase, period, display_name, description, price, image, contents }`, each content with its resource's name, quantity and image (with `url`); `price` is the base price `{ amount_minor, currency }`. When the product is retired, an offer with it, or an item that requires it, stops being delivered. |
 | `list` | entries, each with the list's own `params` (`min_items`, `max_items`, `item_label`; no list inside a list) | an array of objects |
 
 Each parameter has a `key` (snake_case), and optionally `display_name`, `description` and `required`. Empty values are left out of what your game receives. A `json` knob without `params` cannot be set in the console ("Awaiting republish").
 
 `config.get(key)` of a knob with `params` returns the value object as delivered: images as `{ asset_id, path, width, height, url }` at any depth (list entries included) and empty values left out. Until an operator sets a value, `get` returns your coded default as you wrote it, so an image there is whatever your code put (for example an asset id or `null`): handle both shapes. Values of a `json` knob without `params` are returned untouched.
 
-## Shops: layouts operators arrange, drawn by your game
+## Shops: screens with placements, filled with offers
 
-A shop is a `json` knob with `schema: "$shop"`. It has no value of its own: operators arrange it on the console's **Shop layout** page (pages, header, sidebar and footer regions, menus, sections on a 12-column grid laid out as a grid, carousel, tabs or list) and publish versions. Every block is one of your Layouts with its fields filled in, so your game draws every block itself.
+The game owns its store: what it looks like, where things go, how a card is drawn. The studio fills the free spots. You declare three things, each a `json` knob without a value of its own:
+
+| `schema` | What it is | Fields |
+|---|---|---|
+| `$placement` | A spot of a shop that takes offers | `placement: { shop, layouts, max_offers, display }`: its shop, the Layouts an offer here may use (1 to 50), how many offers the game shows (1 to 20), and what it does with several: `single` (one offer), `rotate` or `list` |
+| `$screen` | One screen of the game as a picture, with its sections and where each placement or Location is | `screen: { captures, names? }`, or written out (below) |
+| `$shop` | The shop: its screens in order | `shop: { screens }`, 1 to 10 |
+
+In the console the studio sees your screen as it is, clicks a placement, picks one of the allowed Layouts, puts a product in it and fills the fields the Layout has (a frame, a key image). They set the order of offers, never more than `max_offers` at a time. Players receive only the offers, never the pictures.
 
 ```js
-// no-doctest: a manifest entry, not a script
-// a shop whose blocks may be two of your Layouts, with at most 5 pages
-{ key: "shop_main", display_name: "Main shop", behaviour: "The main shop screen.", data_type: "json", schema: "$shop",
-  shop: { blocks: ["lay_tile", "lay_banner"], max_pages: 5 } }
+// doctest
+import { validateManifest } from "@danboru/web-sdk";
+
+const manifest = { configs: [
+  { key: "lay_tile", display_name: "Tile", behaviour: "One product in a frame.", data_type: "json", schema: "$layout", layout: { params: [
+    { key: "item", display_name: "Product", type: "product", required: true },
+    { key: "frame", display_name: "Frame", type: "choice", options: [{ value: "frame_a", display_name: "Frame A", image: "images/frame_a.png" }, { value: "frame_b", display_name: "Frame B" }] }] } },
+  { key: "spot_top", display_name: "Top spot", behaviour: "The wide spot at the top of the shop.", data_type: "json", schema: "$placement",
+    placement: { shop: "shop_main", layouts: ["lay_tile"], max_offers: 2, display: "rotate" } },
+  { key: "screen_shop", display_name: "Shop", behaviour: "The shop screen.", data_type: "json", schema: "$screen",
+    screen: { captures: ["screens/screen_shop.portrait.json", "screens/screen_shop.wide.json"],
+      names: { variants: { portrait: "Phone", wide: "Desktop" }, sections: { part_a: "Featured" } } } },
+  { key: "shop_main", display_name: "Main shop", behaviour: "The main shop.", data_type: "json", schema: "$shop", shop: { screens: ["screen_shop"] } },
+] };
+assert.deepEqual(validateManifest(manifest).problems, []);
 ```
 
-`shop` is optional: without `blocks` every Layout of your game may be a block, and without `max_pages` a shop has up to 10 pages (1 to 20). Every key in `blocks` must be a `$layout` of the same manifest. `since_build` and `until_build` work as on any knob: a shop outside the player's build is not delivered.
+A `choice` option may have an `image` (`.png`, `.jpg` or `.webp`, up to 1 MB and 1024 x 1024): the console shows it where the studio picks. `since_build` and `until_build` work as on any knob: a shop outside the player's build is not delivered.
 
-`getShop(shopKey)` returns the published version, or `null` while nothing is published or the shop is not in this build. Hidden sections and blocks are left out, and so is a block that no longer fits what your game declares (its Layout gone, a field that no longer fits, a required product retired); its section stays. Image fields, and the resource images inside a product, gain `url` as in Locations. Operators can make a section or block follow a Live Ops event (shown only during it, or hidden during it), so the answer is per player: the request carries the player's identity as config delivery does, and the answer changes when an event starts or ends. Call `getShop` when the shop screen opens; offline, the last answer of this session for this player is returned. Send your own exposure event when a page renders.
+### Capture the screens
+
+The pictures and rectangles come from the running game, so nobody measures by hand. In a **development build**, tag the parts of the screen:
+
+```html
+<main data-danboru-screen="screen_shop">
+  <section data-danboru-section="part_a">
+    <div data-danboru-mark="spot_top">…</div>
+  </section>
+</main>
+<!-- a popup over the screen: its marks belong to a layer -->
+<div data-danboru-layer="popup_a"><div data-danboru-mark="spot_popup">…</div></div>
+```
+
+A mark's key is the key of the `$placement` (or `$location`) it shows. A game drawn on a canvas names rectangles in code instead, in CSS pixels of the window:
+
+```js
+// no-doctest: runs in a page opened by the capture tool
+import { tagSection, tagMark } from "@danboru/web-sdk/capture";
+tagSection("part_a", () => ({ x: 0, y: 80, width: 390, height: 240 }), { screen: "screen_shop" });
+tagMark("spot_top", () => ({ x: 16, y: 96, width: 358, height: 200 }), { screen: "screen_shop", section: "part_a" });
+```
+
+Then run the tool, once per screen, with a size for each shape of the game:
+
+```bash
+danboru capture http://localhost:3000 --screen screen_shop --variant portrait=390x844 --variant wide=1280x720
+```
+
+It opens your installed Chrome (or Edge) with a fresh profile, you open the shop, and Enter captures every variant. A screen that scrolls is captured at its full height. To add a popup's marks, open it and type its layer key. Each variant becomes a picture and a `.json` file in `metaru/screens/`: commit both and name the `.json` files in `screen.captures`. Options: [cli](cli.md#capture). Unity: [Capture a screen](../unity/com.fujimi.danboru/README.md#capture-a-screen).
+
+**The picture must show no player data.** Use a test account; the people of your studio see the picture in the console.
+
+You can also write a screen out by hand: `screen: { variants: [{ key, display_name?, width, height, picture }], sections?: [{ key, display_name?, rects }], marks?: [{ target, section?, layer?: { key, display_name? }, rects }] }`, where `rects` is `{ <variant key>: [x, y, width, height] }` in the picture's pixels. A picture is up to 4 MB, 4096 pixels wide and 16384 high.
+
+### Draw the offers
+
+`getShop(shopKey)` returns the published offers by placement, or `null` while nothing is published or the shop is not in this build. A placement without an offer has an empty list: draw the spot as it is without one. An offer whose product is retired, or not confirmed on the player's store, is left out and the next one takes its place. An offer can follow a Live Ops event, so the answer is per player and changes when an event starts or ends. Call it when the shop screen opens; offline, the last answer of this session for this player is returned.
 
 ```js
 // doctest
@@ -142,15 +198,21 @@ const mock = mockTransport();
 await Danboru.init({ apiKey: "app_demo", environment: "staging", transport: mock });
 assert.equal(await Danboru.getShop("shop_main"), null);   // nothing published yet
 
-mock.setShop("shop_main", { shop_key: "shop_main", shop_version: 1, etag: "e1", grid: { columns: 12, reflow: "scale_tablet_stack_phone" }, default_page: "pge_home",
-  pages: [{ page_id: "pge_home", route_key: "home", regions: {}, sections: [{ section_id: "sec_top", width: 12, layout: { kind: "grid", columns: 3 },
-    blocks: [{ block_id: "blk_one", layout: "lay_tile", fields: { item: { sku: "sku_a", product_type: "consumable" } } }] }] }], regions: {} });
+mock.setShop("shop_main", { shop_key: "shop_main", shop_version: 1, etag: "e1", placements: { spot_top: { offers: [
+  { offer_id: "off_one", layout: "lay_tile", fields: { item: { sku: "sku_a", purchase: "one_time", price: { amount_minor: 499, currency: "USD" } }, frame: "frame_a" } }] } } });
 const shop = await Danboru.getShop("shop_main");
-const page = shop.pages.find((p) => p.page_id === shop.default_page);
-assert.equal(page.sections[0].blocks[0].fields.item.sku, "sku_a");   // draw it with your lay_tile component
+for (const offer of shop.placements.spot_top.offers) {
+  assert.equal(offer.layout, "lay_tile");                 // draw it with your lay_tile component
+  assert.equal(offer.fields.item.price.amount_minor, 499);
+  Danboru.markOfferShown("spot_top", offer);              // when it is on screen
+}
 ```
 
-With the Metaru backend, `postgrestRoutes` sends `getShop` to `resolve_shop` as a POST (the identity stays out of the URL), which answers in full on every call (its `etag` is in the body, not a header).
+- **Price.** `price` is the studio's base price in the currency's smallest unit. The store charges its own price: show the localized price the store returned for the product, and the base price only when it returned none.
+- **Measure.** `markOfferShown(placementKey, offer)` when the offer is on screen, `trackOfferClick(placementKey, offer)` when the player picks it, `trackOfferDismiss(placementKey, offer)` when they close it. They send `$offer_impression`, `$offer_click` and `$offer_dismiss` with `placement_key`, `offer_id` and the product's `sku`. When an offer has several products, name the one chosen: `trackOfferClick("spot_top", offer, "sku_a")`.
+- With the Metaru backend, `postgrestRoutes` sends `getShop` to `resolve_shop` as a POST (the identity stays out of the URL), which answers in full on every call (its `etag` is in the body, not a header).
+
+**Coming from 0.8.** `shop: { blocks, max_pages }` and the answer with pages, regions, sections and blocks are gone: `danboru validate` refuses the old form. Declare placements and screens, and read `shop.placements` in place of `shop.pages`.
 
 ## Bundles: which events are live
 
@@ -179,7 +241,7 @@ assert.deepEqual(b.keys.sort(), ["sale_percent", "sale_products"]);
 
 ## Placements (store layouts)
 
-> **Superseded for new games** by [Shops](#shops-layouts-operators-arrange-drawn-by-your-game) (`$shop` and `getShop`) and [Locations](#locations-and-layouts-items-operators-schedule-drawn-by-your-game). Use those; placements stay for older integrations only.
+> **Superseded for new games** by [Shops](#shops-screens-with-placements-filled-with-offers) (`$shop` and `getShop`) and [Locations](#locations-and-layouts-items-operators-schedule-drawn-by-your-game). Use those; placements stay for older integrations only.
 
 `getPlacement(placementKey, { locale })` fetches a resolved layout for the player from the platform: a grid or flow of sections and cells that reference products, bundles and banners, with state (available, ends at, sold out). **The platform returns structure and references; your game maps references to its art and text.** The designer exists in a browser mock; the delivery API does not exist yet, so on the SDK side this is `mockTransport` only.
 

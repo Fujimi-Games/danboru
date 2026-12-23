@@ -72,10 +72,12 @@ Every field the SDK checks. "Problem" blocks publishing; "warning" does not. The
 | `guardrails` | list | **Not part of a definition.** Guardrails are authored on events in the console. The field is checked for shape (and warned about) so a typo does not pass silently. See below. |
 | `note` | string | Written by the console only (an operator note). Accepted up to 1,000 characters but dropped from the registered manifest, with a warning. |
 | `sample` | boolean | Marks fixture data. |
-| `schema` | `"$location"`, `"$layout"` or `"$shop"` | Makes this `json` knob a Location (where items show), a Layout (the shape of items) or a Shop (a layout operators arrange from your Layouts). Any other value is ignored with a warning. |
+| `schema` | `"$location"`, `"$layout"`, `"$shop"`, `"$placement"` or `"$screen"` | Makes this `json` knob a Location (where items show), a Layout (the shape of items and offers), a shop, a placement (a spot of a shop that takes offers) or a screen (its picture, sections and spots). Any other value is ignored with a warning. |
 | `location` | object | With `schema: "$location"`: `{ max_items, context?, layouts? }`. See [Locations and Layouts](placements-and-motd.md#locations-and-layouts-items-operators-schedule-drawn-by-your-game). |
 | `layout` | object | With `schema: "$layout"`: `{ params }`. A Layout has no default. |
-| `shop` | object | With `schema: "$shop"`: `{ blocks?, max_pages? }`, the Layouts its blocks may be and at most how many pages. A shop has no default. See [Shops](placements-and-motd.md#shops-layouts-operators-arrange-drawn-by-your-game). |
+| `shop` | object | With `schema: "$shop"`: `{ screens }`, the keys of its screens. A shop has no default. See [Shops](placements-and-motd.md#shops-screens-with-placements-filled-with-offers) |
+| `placement` | object | With `schema: "$placement"`: `{ shop, layouts, max_offers, display }`. No default. A placement no screen marks is a warning: the studio cannot find it on the canvas. |
+| `screen` | object | With `schema: "$screen"`: `{ captures, names? }`, or `{ variants, sections?, marks? }` written out. No default. |
 | `params` | list | For a `json` knob: its parameters, so the console builds a form and checks every value. See [Parameters](placements-and-motd.md#parameters-the-shape-of-structured-values). |
 
 Fields the platform assigns (`config_id`, `status`, `origin`, `schema_version`, `manifest_hash`) are ignored with a warning. Keys starting with `_` (such as `_comment`) are ignored everywhere in the manifest.

@@ -53,7 +53,8 @@ danboru publish manifest.mjs --env staging
 2. asks which environment the app key belongs to; with `--env`, stops when it is another one;
 3. sends, in order, each part the manifest has:
    - app details and profile (`publish_app_manifest`). With the production app key, the store page's media are uploaded first (`listing-media`, only files the server does not have) and `app.listing` changes the store page; with any other key the listing text is sent and ignored, and the media step is reported as skipped;
-   - configs (`publish_config_definitions`);
+   - the pictures of screens and of `choice` options that Metaru does not have yet (`resource-images`); a screen's picture is stored privately and shown only in the console;
+   - configs (`publish_config_definitions`), each picture as its SHA-256;
    - the images Metaru does not have yet for resources, achievements, avatars and cards (`resource-images`, by SHA-256, so an unchanged image is never sent again);
    - resources (`publish_resources`, each image as its SHA-256);
    - achievements, avatars and cards (`publish_network_definitions`). Cards are sent only when the manifest has a `cards` key: the list is the whole set (an empty list retires every card), and without the key the published cards are left as they are. The server checks each card image's size (portrait, at least 256 pixels wide, height 1.3 to 1.5 times the width);

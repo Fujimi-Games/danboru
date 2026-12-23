@@ -119,6 +119,9 @@ namespace Fujimi.Danboru
         public static string TrackOverlayClick(string key, LocationItem item, IDictionary<string, object> action = null) { return Client.TrackOverlayClick(key, item, action); }
         public static string TrackOverlayDismiss(string key, LocationItem item) { return Client.TrackOverlayDismiss(key, item); }
         public static Task<Dictionary<string, object>> GetShop(string shopKey) { return Client.GetShop(shopKey); }
+        public static string MarkOfferShown(string placementKey, IDictionary<string, object> offer) { return Client.MarkOfferShown(placementKey, offer); }
+        public static string TrackOfferClick(string placementKey, IDictionary<string, object> offer, string sku = null) { return Client.TrackOfferClick(placementKey, offer, sku); }
+        public static string TrackOfferDismiss(string placementKey, IDictionary<string, object> offer) { return Client.TrackOfferDismiss(placementKey, offer); }
         public static List<BundleInfo> GetBundles() { return Client.GetBundles(); }
         public static Task<int> ReportStoreProducts(string store, IEnumerable<string> found, IEnumerable<string> missing = null) { return Client.ReportStoreProducts(store, found, missing); }
         public static Task<int> Flush() { return Client.Flush(); }

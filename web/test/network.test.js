@@ -164,7 +164,7 @@ const URL_ = process.env.GJ_URL ?? "http://127.0.0.1:56321";
 const ANON = process.env.GJ_ANON ?? "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZS1kZW1vIiwicm9sZSI6ImFub24iLCJleHAiOjE5ODM4MTI5OTZ9.CRXP1A7WOeoJeXxjNni43kdQwgnWNReilDMblYTn_I0";
 const SERVICE = process.env.GJ_SERVICE ?? "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZS1kZW1vIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImV4cCI6MTk4MzgxMjk5Nn0.EGIM96RAZx35lJzdJsyH-qQwv8Hdp7fsn3W0YpN81IU";
 const DB = process.env.GJ_DB ?? "postgresql://postgres:postgres@127.0.0.1:56322/postgres";
-const up = await fetch(URL_ + "/auth/v1/health", { headers: { apikey: ANON }, signal: AbortSignal.timeout(2000) }).then((r) => r.ok, () => false);
+const up = await fetch(URL_ + "/auth/v1/health", { headers: { apikey: ANON }, signal: AbortSignal.timeout(10000) }).then((r) => r.ok, () => false);
 const post = async (path, body, token = ANON, key = ANON) => { const r = await fetch(URL_ + path, { method: "POST", headers: { "Content-Type": "application/json", apikey: key, Authorization: "Bearer " + token }, body: JSON.stringify(body) }); return { status: r.status, body: await r.json().catch(() => null) }; };
 
 test("end to end: publish achievements, a signed-in player's events unlock a rule achievement through the SDK", { skip: !up && "local backend not running" }, async () => {

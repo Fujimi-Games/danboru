@@ -185,11 +185,14 @@ export interface ConfigDefinition {
   must_have_end?: boolean;
   /** operator note; written by the console only, dropped from a manifest with a warning */
   note?: string;
-  /** "$location": a Location (where items show); "$layout": a Layout (the shape of items) */
-  schema?: "$location" | "$layout" | "$shop";
+  /** "$location": where overlay items show; "$layout": the shape of items and offers; "$shop": a shop and its screens;
+   * "$placement": a spot of a shop that takes offers; "$screen": a picture of one of the game's screens with its sections and spots */
+  schema?: "$location" | "$layout" | "$shop" | "$placement" | "$screen";
   location?: LocationDefinition;
   layout?: LayoutDefinition;
   shop?: ShopDefinition;
+  placement?: PlacementDefinition;
+  screen?: ScreenDefinition;
   /** a json config's parameters: its value is an object of them, and the console builds its form from them */
   params?: ParamDefinition[];
 }
@@ -259,7 +262,7 @@ export type OverlayAction = { type: "dismiss" } | { type: "open"; item_id: strin
 /** A parameter value as delivered: empty ones are left out. */
 export type ParamValue = string | number | boolean | OverlayImage | OverlayAction | ProductRef | Record<string, unknown>[];
 /** A product field's value: one of the game's active products, made in the console from the game's resources.
- * The game draws the card from it. Price and store listings stay with the store. */
+ * The game draws the card from it. The charged price is the store's: show the localized price the store returned, and `price` only when it returned none. */
 export interface ProductRef {
   sku: string;
   /** the store type it counts as: consumable, non_consumable or subscription */
@@ -267,6 +270,8 @@ export interface ProductRef {
   purchase: "one_time" | "recurring";
   /** how often a recurring product renews; null for one-time */
   period: "week" | "month" | "year" | null;
+  /** the base price: a whole number in the currency's smallest unit and its ISO 4217 code; per period for a recurring product; null when it has none */
+  price: { amount_minor: number; currency: string } | null;
   display_name: string;
   description: string | null;
   /** the product's own image (from the game's image library), or null: then draw the contents' images */
@@ -294,7 +299,10 @@ export interface OverlayItem {
 /** A parameter the game declares for a json config or a Layout. A `list` is a repeating group with its own `params` (one level). */
 export interface ParamDefinition {
   key: string; display_name?: string; description?: string; type: "text" | "long_text" | "html" | "number" | "boolean" | "choice" | "image" | "action" | "list" | "product";
-  required?: boolean; max_length?: number; min?: number; max?: number; integer?: boolean; options?: { value: string; display_name?: string }[];
+  required?: boolean; max_length?: number; min?: number; max?: number; integer?: boolean; options?: {
+    value: string; display_name?: string;
+    /** a .png, .jpg or .webp file relative to the manifest (up to 1 MB, 1024 x 1024): the console shows it when the studio picks the option */
+    image?: string }[];
   /** the game actions an action parameter allows */
   actions?: { key: string; display_name?: string }[];
   params?: ParamDefinition[]; min_items?: number; max_items?: number; item_label?: string;
@@ -306,27 +314,38 @@ export interface LocationDefinition {
   max_items: number; context?: { key: string; data_type: "string" | "number" | "boolean"; display_name?: string }[]; layouts?: string[];
 }
 export type LocationContext = Record<string, string | number | boolean>;
-/** The `shop` of a config declared with `schema: "$shop"`: the Layouts its blocks may be (all of the game's when left out) and at most how many pages (1 to 20, default 10). */
-export interface ShopDefinition { blocks?: string[]; max_pages?: number }
-/** A block of a shop: one of the game's Layouts and its field values. */
-export interface ShopBlock { block_id: string; layout: string; fields: Record<string, ParamValue>; tab?: string }
-export type ShopSectionLayout =
-  | { kind: "grid"; columns: number }
-  | { kind: "carousel"; per_view: number; arrows?: boolean; dots?: boolean }
-  | { kind: "tabs"; tabs: { tab_id: string; label: string }[] }
-  | { kind: "list" };
-/** A section: a width on the 12-column grid (sections fill rows in order) and how its blocks are arranged. */
-export interface ShopSection { section_id: string; title?: string; width: number; layout: ShopSectionLayout; blocks: ShopBlock[] }
-export interface ShopMenuItem { item_id: string; label: string; target: { page_id: string; section_id?: string } }
-export interface ShopPage { page_id: string; route_key: string; title?: string; regions: { header?: boolean; sidebar?: boolean; footer?: boolean }; sections: ShopSection[] }
-/** What getShop() returns: the published version of a shop, as the console arranged it; the game draws every block from its Layout. */
-export interface Shop {
-  shop_key: string; shop_version: number; etag: string;
-  grid: { columns: 12; reflow: string };
-  default_page: string;
-  pages: ShopPage[];
-  regions: { header?: { menu?: ShopMenuItem[]; sections: ShopSection[] }; sidebar?: { width: number; menu?: ShopMenuItem[]; sections: ShopSection[] }; footer?: { sections: ShopSection[] } };
+/** The `shop` of a config declared with `schema: "$shop"`: the keys of its screens, 1 to 10, in order. */
+export interface ShopDefinition { screens: string[] }
+/** The `placement` of a config declared with `schema: "$placement"`: a spot of a shop. */
+export interface PlacementDefinition {
+  /** the key of its shop */
+  shop: string;
+  /** the Layouts an offer here may use, 1 to 50 */
+  layouts: string[];
+  /** how many offers the game shows here, 1 to 20 (1 for `single`) */
+  max_offers: number;
+  /** what the game does with several offers; the console tells the studio */
+  display: "single" | "rotate" | "list";
 }
+/** [x, y, width, height] in the pixels of the variant's picture, per variant */
+export type ScreenRects = Record<string, [number, number, number, number]>;
+/** The `screen` of a config declared with `schema: "$screen"`: named by the files `danboru capture` wrote, or written out. Pictures must show no player data. */
+export type ScreenDefinition = {
+  /** 1 to 6 capture files (.json) relative to the manifest, one per variant */
+  captures: string[];
+  /** display names for the keys the captures use */
+  names?: { variants?: Record<string, string>; sections?: Record<string, string>; layers?: Record<string, string> };
+} | {
+  /** the shapes of the screen, 1 to 6; `picture` is a .png, .jpg or .webp file up to 4 MB, 4096 px wide and 16384 px high */
+  variants: { key: string; display_name?: string; width: number; height: number; picture: string }[];
+  sections?: { key: string; display_name?: string; rects: ScreenRects }[];
+  /** where a placement or a Location is; `layer`: it opens on top of the screen */
+  marks?: { target: string; section?: string; layer?: { key: string; display_name?: string }; rects: ScreenRects }[];
+};
+/** An offer in a placement: one of the Layouts the placement accepts, filled by the studio. */
+export interface ShopOffer { offer_id: string; layout: string; fields: Record<string, ParamValue> }
+/** What getShop() returns: every placement of this build, each with its offers in the studio's order, at most max_offers. An empty list: draw the spot as it is without an offer. */
+export interface Shop { shop_key: string; shop_version: number; etag: string; placements: Record<string, { offers: ShopOffer[] }> }
 export interface ConfigChange { key: string; previous: Json | undefined; current: Json | undefined; scoped: boolean }
 /** Augmentable by `danboru types`: every knob key with the type get() returns. Empty until you generate types. */
 export interface ConfigKeys {}
@@ -417,8 +436,14 @@ export interface DanboruClient {
   /** Sends $overlay_dismiss. */
   trackOverlayDismiss(key: string, item: OverlayItem | string): string | null;
   getPlacement(placementKey: string, options?: { locale?: string }): Promise<any | null>;
-  /** The published layout of a shop the game declared (`schema: "$shop"`), or null when nothing is published or the shop is not in this build. Image fields gain `url`. Offline: the last answer of this session. Send exposure from the game when a page renders. */
+  /** The published offers of a shop the game declared (`schema: "$shop"`) for this player, by placement, or null when nothing is published or the shop is not in this build. Image fields gain `url`. Offline: the last answer of this session. */
   getShop(shopKey: string): Promise<Shop | null>;
+  /** Call when the offer is on screen: sends $offer_impression with the placement, the offer and its product's SKU. */
+  markOfferShown(placementKey: string, offer: ShopOffer): string | null;
+  /** Sends $offer_click. `sku`: the product the player chose, needed only when the offer has several. */
+  trackOfferClick(placementKey: string, offer: ShopOffer, sku?: string): string | null;
+  /** Sends $offer_dismiss. */
+  trackOfferDismiss(placementKey: string, offer: ShopOffer): string | null;
   /** After loading products from its store: which ids the store returned and which it did not. Counts once 3 devices agree. */
   reportStoreProducts(store: "steam" | "app_store" | "google_play" | "epic" | "stripe", found: string[], missing?: string[]): Promise<{ ok: boolean; recorded?: number }>;
   /** The signed-in player's login id (auth user id) at sign-in, null at sign-out. Events carry it; the server credits them to that login only when sent with the same login's token. */

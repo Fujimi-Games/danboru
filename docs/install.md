@@ -10,7 +10,7 @@ Danboru is the SDK that connects a game to Metaru. Every game has three environm
 ```bash
 npm install @danboru/web-sdk
 ```
-Version 0.9.0. Node >=20 or later for the command line tool (`npx danboru --help`). The browser code has no dependencies.
+Version 0.10.0. Node >=20 or later for the command line tool (`npx danboru --help`). The browser code has no dependencies.
 
 ### React and Next.js
 ```bash
@@ -19,7 +19,7 @@ npm install @danboru/react @danboru/web-sdk react
 Version 0.1.0. Needs `@danboru/web-sdk` >=0.4.0 <1.0.0 and React >=18. See `react/README.md`.
 
 ### Unity
-Unity 2021.3 or later. Package id `com.fujimi.danboru`, version 0.7.1.
+Unity 2021.3 or later. Package id `com.fujimi.danboru`, version 0.8.0.
 
 With OpenUPM:
 ```bash
@@ -27,7 +27,7 @@ openupm add com.fujimi.danboru
 ```
 Or in the Package Manager choose *Add package from git URL*:
 ```
-https://github.com/Fujimi-Games/danboru.git?path=/unity/com.fujimi.danboru#com.fujimi.danboru/0.7.1
+https://github.com/Fujimi-Games/danboru.git?path=/unity/com.fujimi.danboru#com.fujimi.danboru/0.8.0
 ```
 
 ### Other engines

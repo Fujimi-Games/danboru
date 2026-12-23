@@ -735,7 +735,8 @@ namespace Fujimi.Danboru
         // ------------------------------------------------------------ shops
         static readonly System.Text.RegularExpressions.Regex ShopKey = new System.Text.RegularExpressions.Regex("^[a-z][a-z0-9_.]{0,254}$");
         /// <summary>
-        /// The published layout of a shop the game declared ($shop) for this player, or null when nothing is published or the shop is not in this build.
+        /// The published offers of a shop the game declared ($shop) for this player: placements.&lt;key&gt;.offers, each {offer_id, layout, fields}, in the studio's order.
+        /// Null when nothing is published or the shop is not in this build. A placement with an empty list has no offer now: draw the spot without one.
         /// Offline or on a server error, the last answer of this run is returned. Products in it are descriptions: the game sells them and grants the contents itself.
         /// </summary>
         public async Task<Dictionary<string, object>> GetShop(string shopKey)
@@ -754,6 +755,35 @@ namespace Fujimi.Danboru
             if (body == null) return null;
             var copy = GJJson.Obj(Clone(body)); AddUrls(copy); return copy;
         }
+
+        string OfferEvent(string eventKey, string placementKey, IDictionary<string, object> offer, string sku)
+        {
+            object id = null; if (offer != null) offer.TryGetValue("offer_id", out id);
+            if (string.IsNullOrEmpty(placementKey) || string.IsNullOrEmpty(id as string)) { Warn("offer_event_invalid", eventKey + " needs a placement key and an offer from GetShop."); return null; }
+            Touch();
+            var p = new Dictionary<string, object> { { "placement_key", placementKey }, { "offer_id", id } };
+            if (string.IsNullOrEmpty(sku))
+            {
+                var skus = new HashSet<string>(); object fields; if (offer.TryGetValue("fields", out fields)) SkusIn(fields, skus);
+                sku = skus.Count == 1 ? skus.First() : null;   // several products: which one is not known unless the game says it
+            }
+            if (sku != null) p["sku"] = sku;
+            return Enqueue(eventKey, p, null, null);
+        }
+        // a product field is an object with sku and purchase; the resources inside it are not looked at
+        static void SkusIn(object v, HashSet<string> found)
+        {
+            var l = GJJson.Arr(v); if (l != null) { foreach (var x in l) SkusIn(x, found); return; }
+            var d = GJJson.Obj(v); if (d == null) return;
+            object s; if (d.TryGetValue("sku", out s) && s is string && d.ContainsKey("purchase")) { found.Add((string)s); return; }
+            foreach (var x in d.Values) SkusIn(x, found);
+        }
+        /// <summary>Call when the offer is on screen: sends $offer_impression with the placement, the offer and its product's SKU.</summary>
+        public string MarkOfferShown(string placementKey, IDictionary<string, object> offer) { return OfferEvent("$offer_impression", placementKey, offer, null); }
+        /// <summary>Sends $offer_click. sku: the product the player chose, needed only when the offer has several.</summary>
+        public string TrackOfferClick(string placementKey, IDictionary<string, object> offer, string sku = null) { return OfferEvent("$offer_click", placementKey, offer, sku); }
+        /// <summary>Sends $offer_dismiss.</summary>
+        public string TrackOfferDismiss(string placementKey, IDictionary<string, object> offer) { return OfferEvent("$offer_dismiss", placementKey, offer, null); }
 
         // ------------------------------------------------------------ store availability
         static readonly string[] Stores = { "steam", "app_store", "google_play", "epic", "stripe" };

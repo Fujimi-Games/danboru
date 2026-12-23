@@ -8,7 +8,7 @@ This page is the one place to read to make a game usable in the Metaru console. 
 |---|---|---|---|
 | [Knobs](#1-knobs) | Live Ops events, experiments, config overrides | "This game has declared no settings", "… declares no config keys" | `configs` |
 | [Locations and Layouts](#2-locations-and-layouts) | Overlays: messages of the day, banners, buttons | "… declares no locations" | `configs` with `schema: "$location"` and `"$layout"` |
-| [Shops](#3-shops) | The Shop layout designer | "… declares no shops" | `configs` with `schema: "$shop"` |
+| [Shops](#3-shops) | The shop on its canvas, with its placements | "… declares no shops" | `configs` with `schema: "$shop"`, `"$screen"` and `"$placement"` |
 | [Resources](#4-resources) | Store: products the studio builds and sells | "… declares no resources" | `resources` |
 | [Moderation](#4b-moderation-restrictions-and-grants) | Moderation › Take action: restriction types only your game can enforce | only the built-in access suspension and ban | `moderation` |
 | [App details and store page](#4c-app-details-and-store-page-app) | The game's name, icon and platforms; the store page shared with Shing and the Fujimi site | the game's name only | `app`, `app.listing` |
@@ -38,10 +38,14 @@ const manifest = {
       layout: { params: [{ key: "title", display_name: "Title", type: "text", required: true, max_length: 60 }, { key: "picture", display_name: "Picture", type: "image" }] } },
     { key: "home.top", display_name: "Home, top", behaviour: "Items at the top of the home screen.", data_type: "json", default: null,
       schema: "$location", location: { max_items: 1, layouts: ["card"] } },
-    // 3. a shop whose blocks are tiles that show one product
+    // 3. a shop: a spot that takes offers with one product, the screen it is on, and the shop
     { key: "tile", display_name: "Product tile", behaviour: "One product with its picture.", data_type: "json", schema: "$layout",
       layout: { params: [{ key: "product", display_name: "Product", type: "product", required: true }] } },
-    { key: "shop_main", display_name: "Main shop", behaviour: "The shop screen.", data_type: "json", schema: "$shop", shop: { blocks: ["tile", "card"], max_pages: 3 } },
+    { key: "shop_main", display_name: "Main shop", behaviour: "The shop screen.", data_type: "json", schema: "$shop", shop: { screens: ["shop_screen"] } },
+    { key: "shop_top", display_name: "Shop, top", behaviour: "The spot at the top of the shop.", data_type: "json", schema: "$placement",
+      placement: { shop: "shop_main", layouts: ["tile"], max_offers: 1, display: "single" } },
+    { key: "shop_screen", display_name: "Shop screen", behaviour: "The shop as the player sees it.", data_type: "json", schema: "$screen",
+      screen: { captures: ["screens/shop_screen.portrait.json"] } },   // written by `danboru capture`
   ],
   // 4. what a player can receive; each image is a file next to the manifest
   resources: [
@@ -80,12 +84,17 @@ Details and a runnable example: [placements-and-motd](placements-and-motd.md#loc
 
 ## 3. Shops
 
-A shop (`schema: "$shop"`) has no value of its own. Operators arrange it in the Shop layout designer: pages, regions, sections and blocks, where every block is one of your Layouts. `shop.blocks` lists the Layouts allowed (all of them when left out) and `shop.max_pages` the page limit (1 to 20, default 10).
+Your game draws its store; the studio fills its free spots with offers. Declare, each as a `json` knob without a value:
 
-- To show products, give a Layout a parameter of type `product`. Operators pick one of the studio's live products; your game receives it with everything needed to draw the card (see [Resources](#4-resources)).
-- Your game calls `getShop("shop_main")` when the shop screen opens and draws each block. The answer is per player, because parts of a shop can follow Live Ops events.
+- each spot (`schema: "$placement"`): its shop, the Layouts an offer there may use, how many offers fit (`max_offers`, 1 to 20) and how several are shown (`single`, `rotate`, `list`);
+- each screen (`schema: "$screen"`): a picture of the real screen in every shape (phone, desktop) with its sections and where the spots are. `danboru capture` writes it from your running game;
+- the shop (`schema: "$shop"`): its screens, in order.
 
-Details: [placements-and-motd](placements-and-motd.md#shops-layouts-operators-arrange-drawn-by-your-game).
+To sell something, give a Layout a parameter of type `product`: the studio picks one of its live products, and your game receives it with everything needed to draw the card (see [Resources](#4-resources)). Other parameters are what the studio may dress the offer with, for example a `choice` of frames (each option can have an `image`) or a key `image`.
+
+Your game calls `getShop("shop_main")` when the shop opens, draws the offers of each placement, and reports `markOfferShown`, `trackOfferClick` and `trackOfferDismiss`.
+
+Details: [placements-and-motd](placements-and-motd.md#shops-screens-with-placements-filled-with-offers).
 
 ## 4. Resources
 
@@ -412,7 +421,7 @@ danboru publish metaru/manifest.mjs --env development
 
 Not yet supported, so plan around them: localised text in Layout fields (one language per field today), and a knob that is a bare list of numbers (use a `list` of objects).
 
-`publish` checks the manifest, reads every image, then sends in order: app details and profile (with the store page's media first, production only), knobs (with Locations, Layouts and shops), missing images, resources, achievements, avatars and cards, moderation restrictions. It prints one line per step and stops at the first refusal. The app key decides the environment; `--env` only stops the publish when the key belongs to another one. More: [publishing](publishing.md).
+`publish` checks the manifest, reads every image, then sends in order: app details and profile (with the store page's media first, production only), the pictures of screens and options, knobs (with Locations, Layouts, placements, screens and shops), missing images, resources, achievements, avatars and cards, moderation restrictions. It prints one line per step and stops at the first refusal. The app key decides the environment; `--env` only stops the publish when the key belongs to another one. More: [publishing](publishing.md).
 
 **Check it arrived.** Open the console for that game and environment:
 

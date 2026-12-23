@@ -7,6 +7,7 @@ import { join, dirname, resolve } from "node:path";
 import { validateManifest, normalizeManifest, hashManifest } from "@danboru/web-sdk/src/manifest.js";
 import { diffManifests, generateTypes } from "@danboru/web-sdk/src/tools.js";
 import { publishManifest } from "@danboru/web-sdk/src/publish.js";
+import { expandCaptures } from "@danboru/web-sdk/src/captures.js";
 
 /* the sections publishManifest sends, as the CLI does */
 const PUBLISHED = ["app", "profile", "configs", "resources", "achievements", "avatars", "cards", "moderation", "discord"];
@@ -26,6 +27,18 @@ async function manifestFrom(ctx, a, which = "manifest") {
   /* Only .json is read from disk. A .mjs manifest is code: running it would put it in this process, which holds the app secret. */
   if (!full.endsWith(".json")) throw new Error("only a .json manifest can be read from a path; for an .mjs manifest, print it to JSON first (danboru hash/validate run it on your machine)");
   return JSON.parse(await readFile(full, "utf8"));
+}
+
+/* files a manifest names are relative to it (or to the working directory for an inline manifest), never outside the working directory */
+const readerOf = (ctx, a) => {
+  const base = a.manifest_path !== undefined ? dirname(insideCwd(ctx, a.manifest_path)) : ctx.cwd;
+  return async (p) => new Uint8Array(await readFile(insideCwd(ctx, resolve(base, p))));
+};
+/* validateManifest on the manifest with its screens read from their capture files, as the CLI does */
+async function checked(ctx, a, m) {
+  const read = readerOf(ctx, a), x = await expandCaptures(m, async (p) => new TextDecoder().decode(await read(p)));
+  const v = validateManifest(x.manifest), problems = x.problems.concat(v.problems);
+  return { ok: !problems.length, problems, warnings: v.warnings };
 }
 
 const manifestArgs = (which = "manifest") => ({
@@ -63,7 +76,7 @@ export const TOOLS = [
     name: "manifest_validate", namespace: "manifest", title: "Validate a manifest", readOnly: true,
     description: "Check every definition of a game manifest. Returns problems (errors) and warnings, each naming its location. Run before manifest_publish.",
     input: manifestArgs(),
-    async handler(ctx, a) { const r = validateManifest(await manifestFrom(ctx, a)); return ok({ valid: r.ok, problems: r.problems, warnings: r.warnings }); },
+    async handler(ctx, a) { const r = await checked(ctx, a, await manifestFrom(ctx, a)); return ok({ valid: r.ok, problems: r.problems, warnings: r.warnings }); },
   },
   {
     name: "manifest_hash", namespace: "manifest", title: "Hash a manifest", readOnly: true,
@@ -100,7 +113,7 @@ export const TOOLS = [
     input: { app_key: z.string().regex(/^[a-z0-9_]{3,40}$/), ...manifestArgs(), dry_run: z.boolean().optional() },
     async handler(ctx, a) {
       const m = await manifestFrom(ctx, a);
-      const v = validateManifest(m);
+      const v = await checked(ctx, a, m);
       if (!v.ok) return fail("invalid_manifest", "the manifest has " + v.problems.length + " problem(s); run manifest_validate", { problems: v.problems });
       const env = await rpc(ctx, "app_environment", { p_app_key: a.app_key });
       if (env.status !== 200) return fail("api_error", "the API answered HTTP " + env.status);
@@ -117,10 +130,8 @@ export const TOOLS = [
       const sections = PUBLISHED.filter(has);
       const skipped = Object.keys(n).filter((k) => k.charAt(0) !== "_" && PUBLISHED.indexOf(k) < 0 && has(k));
       if (!sections.length) return fail("nothing_to_publish", "the manifest has none of the sections this tool publishes: " + PUBLISHED.join(", "));
-      /* files are relative to the manifest (or to the working directory for an inline manifest), never outside the working directory */
-      const base = a.manifest_path !== undefined ? dirname(insideCwd(ctx, a.manifest_path)) : ctx.cwd;
       const publish = (dryRun) => publishManifest({ manifest: m, apiUrl: ctx.apiUrl, apiKey: ctx.apiKey, appKey: a.app_key, secret: ctx.secret, fetch: ctx.fetch,
-        expectEnv: ctx.env, allowProduction: false, dryRun, readImage: async (p) => new Uint8Array(await readFile(insideCwd(ctx, resolve(base, p)))),
+        expectEnv: ctx.env, allowProduction: false, dryRun, readImage: readerOf(ctx, a),
         sha256: async (b) => createHash("sha256").update(b).digest("hex") });
       const refused = (r) => (r.problems ? fail("invalid_manifest", redact(ctx, r.error), { problems: r.problems }) : fail("rejected", redact(ctx, r.error), { published_steps: r.steps.filter((x) => x.status === 200).map((x) => x.step) }));
       const check = await publish(true);   /* every file is readable and the store page's keys are known before anything is written */

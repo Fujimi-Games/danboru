@@ -594,21 +594,21 @@ test("fetchTransport builds requests with key, environment and ETag", async () =
 test("getShop: null until published, image urls added, product fields kept, etag reuse, offline answer, copies, bad keys", async () => {
   const { gj, mock } = await setup({ grant: "p_one", init: { endpoint: "https://api.example.test" } });
   assert.equal(await gj.getShop("shop_a"), null, "nothing published");
-  const blockA = { block_id: "blk_aaaaaa", layout: "lay_a", fields: { pic: { asset_id: "ast_1", path: "app_x/one two.png", width: 10, height: 10 }, pick: { sku: "sku_one", product_type: "consumable" } } };
-  const SHOP = { shop_key: "shop_a", shop_version: 1, etag: "e1", grid: { columns: 12, reflow: "scale_tablet_stack_phone" }, default_page: "pge_aaaaaa",
-    pages: [{ page_id: "pge_aaaaaa", regions: {}, sections: [{ section_id: "sec_aaaaaa", width: 12, layout: { kind: "grid", columns: 2 }, blocks: [blockA] }] }], regions: {} };
+  const offer = { offer_id: "off_aaaa", layout: "lay_a", fields: { pic: { asset_id: "ast_1", path: "app_x/one two.png", width: 10, height: 10 }, pick: { sku: "sku_one", product_type: "consumable", purchase: "one_time", price: { amount_minor: 499, currency: "USD" } } } };
+  const SHOP = { shop_key: "shop_a", shop_version: 1, etag: "e1", placements: { spot_a: { offers: [offer] }, spot_b: { offers: [] } } };
   mock.setShop("shop_a", SHOP);
   mock.clearTraffic();
   const s1 = await gj.getShop("shop_a");
   assert.equal(s1.shop_version, 1);
-  const f = s1.pages[0].sections[0].blocks[0].fields;
+  assert.deepEqual(s1.placements.spot_b, { offers: [] }, "a placement without offers is there, empty");
+  const f = s1.placements.spot_a.offers[0].fields;
   assert.equal(f.pic.url, "https://api.example.test/storage/v1/object/public/overlay-assets/app_x/one%20two.png", "the image url is built from the endpoint");
-  assert.deepEqual(f.pick, { sku: "sku_one", product_type: "consumable" }, "a product field arrives as sku and product type");
+  assert.deepEqual(f.pick, offer.fields.pick, "a product field arrives as it was sent, price included");
   const req = mock.traffic().filter((t) => t.op === "shop")[0];
   assert.ok(req.request.identity.anonymous_id && req.request.identity.app_version === "1.0.0", "the player's identity is sent (events that follow Live Ops reach players)");
   f.pick.sku = "changed";
   mock.clearTraffic();
-  assert.equal((await gj.getShop("shop_a")).pages[0].sections[0].blocks[0].fields.pick.sku, "sku_one", "callers get copies; an unchanged shop is answered 304 and reused");
+  assert.equal((await gj.getShop("shop_a")).placements.spot_a.offers[0].fields.pick.sku, "sku_one", "callers get copies; an unchanged shop is answered 304 and reused");
   assert.equal(mock.traffic().filter((t) => t.op === "shop")[0].status, 304);
   mock.setShop("shop_a", Object.assign({}, SHOP, { shop_version: 2, etag: "e2" }));
   assert.equal((await gj.getShop("shop_a")).shop_version, 2, "a newer version replaces the cached one");
@@ -624,6 +624,20 @@ test("getShop: null until published, image urls added, product fields kept, etag
   assert.equal(await createDanboru(fakeHost().host).getShop("shop_a"), null, "before init: null");
 });
 
+test("offer events: placement, offer and the product's SKU when it is certain; nothing without a placement or an offer", async () => {
+  const { gj, mock } = await setup({ grant: "p_one" });
+  const p = (sku) => ({ sku, purchase: "one_time" });
+  const one = { offer_id: "off_one1", layout: "l", fields: { any: p("sku_a"), t: "x" } }, inList = { offer_id: "off_two2", layout: "l", fields: { rows: [{ q: p("sku_b") }, { q: p("sku_b") }] } };
+  const two = { offer_id: "off_three", layout: "l", fields: { a: p("sku_a"), b: p("sku_b") } }, none = { offer_id: "off_four", layout: "l", fields: {} };
+  gj.markOfferShown("spot_a", one); gj.trackOfferClick("spot_a", inList); gj.trackOfferDismiss("spot_a", two); gj.trackOfferClick("spot_a", two, "sku_b"); gj.markOfferShown("spot_a", none);
+  assert.equal(gj.markOfferShown("", one), null); assert.equal(gj.trackOfferClick("spot_a", null), null); assert.equal(gj.trackOfferDismiss("spot_a", {}), null);
+  await gj.flush();
+  assert.deepEqual(mock.received().filter((e) => e.event_key.startsWith("$offer_")).map((e) => [e.event_key, Object.fromEntries(Object.entries(e.properties).filter(([k]) => k[0] !== "$"))]), [
+    ["$offer_impression", { placement_key: "spot_a", offer_id: "off_one1", sku: "sku_a" }], ["$offer_click", { placement_key: "spot_a", offer_id: "off_two2", sku: "sku_b" }],
+    ["$offer_dismiss", { placement_key: "spot_a", offer_id: "off_three" }], ["$offer_click", { placement_key: "spot_a", offer_id: "off_three", sku: "sku_b" }], ["$offer_impression", { placement_key: "spot_a", offer_id: "off_four" }]]);
+  assert.equal(createDanboru(fakeHost().host).markOfferShown("spot_a", one), null, "before init: null");
+});
+
 test("getShop through postgrestRoutes: a POST to resolve_shop with the player's identity in the body, never in the URL", async () => {
   const { postgrestRoutes } = await import("../src/transports.js");
   const r = postgrestRoutes({ appKey: "app_a" }).shop({ shopKey: "shop.main", body: { identity: { anonymous_id: "x", player_id: "p", platform: "web", app_version: "1.2.0", locale: "en", user_properties: { a: 1 } } } });
@@ -634,7 +648,7 @@ test("getShop through postgrestRoutes: a POST to resolve_shop with the player's 
 
 test("getShop keeps its answers per player: after reset() a new player asks again", async () => {
   const { gj, mock } = await setup({ grant: "p_one" });
-  mock.setShop("shop_a", { shop_key: "shop_a", shop_version: 1, etag: "e1", grid: { columns: 12, reflow: "x" }, default_page: "pge_aaaaaa", pages: [], regions: {} });
+  mock.setShop("shop_a", { shop_key: "shop_a", shop_version: 1, etag: "e1", placements: {} });
   await gj.getShop("shop_a");
   const first = mock.traffic().filter((t) => t.op === "shop").at(-1).request.identity.anonymous_id;
   gj.reset();

@@ -2,7 +2,7 @@
 // names are read DANBORU_* first with the older names as aliases. Fake API, FIXTURE vocabulary.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -115,4 +115,31 @@ test("manifest_publish: an empty cards list is published (it retires every card)
   const { cards, ...noCards } = MANIFEST;
   assert.equal((await call(c2, "manifest_publish", { app_key: "app_aaaaaaaa", manifest: noCards })).ok, true);
   assert.equal("p_cards" in g.calls.find((c) => c.url.endsWith("/rpc/publish_network_definitions")).body, false);
+});
+
+test("a screen named by capture files: validate and publish read them inside the working directory, and send the picture first", async () => {
+  mkdirSync(join(dir, "shots"), { recursive: true });
+  writeFileSync(join(dir, "shots/one.png"), PNG1);
+  writeFileSync(join(dir, "shots/one.json"), JSON.stringify({ danboru_capture: 1, screen: "scr_a", variant: "v_one", width: 1, height: 1, picture: "one.png", sections: {}, marks: [{ target: "spot_a", rect: [0, 0, 1, 1] }] }));
+  const def = (key, schema, extra) => ({ key, display_name: key, behaviour: "b", data_type: "json", schema, ...extra });
+  const m = (captures) => ({ configs: [def("lay_a", "$layout", { layout: { params: [{ key: "t", type: "text" }] } }), def("spot_a", "$placement", { placement: { shop: "shop_a", layouts: ["lay_a"], max_offers: 1, display: "single" } }),
+    def("scr_a", "$screen", { screen: { captures } }), def("shop_a", "$shop", { shop: { screens: ["scr_a"] } })] });
+  const f = api("development");
+  const { client } = await connect("development", f.fetch);
+  const good = await call(client, "manifest_validate", { manifest: m(["shots/one.json"]) });
+  assert.deepEqual([good.data.valid, good.data.problems, good.data.warnings], [true, [], []]);
+  const gone = await call(client, "manifest_validate", { manifest: m(["shots/two.json"]) });
+  assert.equal(gone.data.valid, false); assert.match(gone.data.problems[0], /cannot read the capture shots\/two.json/);
+  const elsewhere = mkdtempSync(join(tmpdir(), "danboru-mcp-out-")), there = elsewhere.split("/").at(-1);   /* a real, readable capture, outside */
+  writeFileSync(join(elsewhere, "one.json"), readFileSync(join(dir, "shots/one.json")));
+  symlinkSync(join(elsewhere, "one.json"), join(dir, "shots/link.json"));
+  for (const p of ["../" + there + "/one.json", "shots/link.json"]) {
+    const outside = await call(client, "manifest_validate", { manifest: m([p]) });
+    assert.equal(outside.data.valid, false); assert.match(outside.data.problems[0], /must stay inside the working directory/);
+  }
+  const r = await call(client, "manifest_publish", { app_key: "app_aaaaaaaa", manifest: m(["shots/one.json"]) });
+  assert.equal(r.ok, true, JSON.stringify(r)); assert.deepEqual(r.data.pictures, { uploaded: 1, already_there: 0 });
+  const up = f.calls.findIndex((c) => c.body.action === "upload"), defs = f.calls.findIndex((c) => c.url.endsWith("/publish_config_definitions"));
+  assert.ok(up >= 0 && up < defs); assert.equal(f.calls[up].body.kind, "screen");
+  assert.match(f.calls[defs].body.p_configs.find((c) => c.key === "scr_a").screen.variants[0].picture, /^[0-9a-f]{64}$/);
 });

@@ -9,7 +9,7 @@ Import:
 import Danboru, { createDanboru, mockTransport, fetchTransport, validateManifest, checkValue, validateGuardrails, hashManifest, toMockManifest, SDK_VERSION } from "@danboru/web-sdk";
 import { diffManifests, generateTypes } from "@danboru/web-sdk/tools";
 assert.equal(typeof Danboru.init, "function");
-assert.equal(SDK_VERSION, "0.9.0");
+assert.equal(SDK_VERSION, "0.10.0");
 assert.equal(Danboru.version, SDK_VERSION);
 ```
 
@@ -21,7 +21,7 @@ assert.equal(Danboru.version, SDK_VERSION);
 
 ### `SDK_VERSION`
 
-`const SDK_VERSION: string`. The package version, `"0.9.0"`. Also `client.version`.
+`const SDK_VERSION: string`. The package version, `"0.10.0"`. Also `client.version`.
 
 ### `createDanboru(host?)`
 
@@ -415,7 +415,19 @@ stop();
 
 ### `getShop(shopKey)`
 
-`getShop(shopKey: string): Promise<Shop | null>`. The published version of a shop your game declared (`schema: "$shop"`): pages, regions, menus and sections whose blocks are your Layouts with their fields. `null` while nothing is published, when the shop is not in this build, before `init`, or for a key that cannot be a config key. Image fields gain `url`. Sends the player's identity like config delivery (sections and blocks that follow a Live Ops event are in the answer only while that event reaches the player); answers are kept per player, and offline the last answer of this session for this player is returned. Where the route supports `If-None-Match`, an unchanged shop is answered 304 and the kept copy reused; with `postgrestRoutes` (a POST) each call returns the shop in full. See [Shops](placements-and-motd.md#shops-layouts-operators-arrange-drawn-by-your-game).
+`getShop(shopKey: string): Promise<Shop | null>`. The published offers of a shop your game declared (`schema: "$shop"`), by placement: `{ shop_key, shop_version, etag, placements: { <key>: { offers: [{ offer_id, layout, fields }] } } }`, in the studio's order, at most the placement's `max_offers`. `null` while nothing is published, when the shop is not in this build, before `init`, or for a key that cannot be a config key. Image fields gain `url`. Sends the player's identity like config delivery (an offer that follows a Live Ops event is in the answer only while that event reaches the player); answers are kept per player, and offline the last answer of this session for this player is returned. Where the route supports `If-None-Match`, an unchanged shop is answered 304 and the kept copy reused; with `postgrestRoutes` (a POST) each call returns the shop in full. See [Shops](placements-and-motd.md#shops-screens-with-placements-filled-with-offers).
+
+### `markOfferShown(placementKey, offer)`
+
+`markOfferShown(placementKey: string, offer: ShopOffer): string | null`. Call it when the offer is on screen: sends `$offer_impression` with `placement_key`, `offer_id` and the product's `sku`. Returns the event id, or `null` without a placement key or an offer.
+
+### `trackOfferClick(placementKey, offer, sku?)`
+
+`trackOfferClick(placementKey: string, offer: ShopOffer, sku?: string): string | null`. Sends `$offer_click`. `sku` names the product the player chose; it is needed only when the offer has several, because otherwise none is sent.
+
+### `trackOfferDismiss(placementKey, offer)`
+
+`trackOfferDismiss(placementKey: string, offer: ShopOffer): string | null`. Sends `$offer_dismiss`.
 
 ### `reportStoreProducts(store, found, missing?)`
 
@@ -545,10 +557,11 @@ All exported from `@danboru/web-sdk` (types only, erased at runtime).
 | `Bundle`, `MotdPayload`, `ConfigChange` | Delivery records |
 | `OverlayItem`, `OverlayAction`, `OverlayImage`, `LocationContext` | Location items, their action and image field values, and the context passed to `getLocation` |
 | `LocationDefinition`, `LayoutDefinition`, `ParamDefinition`, `ParamValue` | The `location` of a `$location` knob, the `layout` of a `$layout` knob, declared parameters and their delivered values |
-| `ProductRef`, `ProductContent`, `ResourceImage` | A `product` field's delivered value: `{ sku, product_type, purchase, period, display_name, description, image, contents }`; each content is `{ resource, display_name, quantity, stackable, image }`, and a resource image `{ sha256, path, width, height, url }` |
+| `ProductRef`, `ProductContent`, `ResourceImage` | A `product` field's delivered value: `{ sku, product_type, purchase, period, price, display_name, description, image, contents }`; each content is `{ resource, display_name, quantity, stackable, image }`, and a resource image `{ sha256, path, width, height, url }` |
 | `ResourceDefinition` | One entry of the manifest's `resources`: `{ key, display_name, description?, stackable, max_quantity?, image }` ([declaring-your-game](declaring-your-game.md#4-resources)) |
 | `CardDefinition` | One entry of the manifest's `cards`: `{ key, display_name, image }`; the image is a portrait PNG or WebP ([declaring-your-game](declaring-your-game.md#cards)) |
-| `ShopDefinition`, `Shop`, `ShopPage`, `ShopSection`, `ShopSectionLayout`, `ShopBlock`, `ShopMenuItem` | The `shop` of a `$shop` knob, and what `getShop` returns |
+| `ShopDefinition`, `PlacementDefinition`, `ScreenDefinition`, `ScreenRects` | The `shop` of a `$shop` knob, the `placement` of a `$placement`, the `screen` of a `$screen`, and a rectangle per variant |
+| `Shop`, `ShopOffer` | What `getShop` returns, and one offer in it |
 | `ConfigKeys`, `KnobGroups`, `ScopeAxes` | Empty, augmented by `danboru types` |
 | `UndeclaredKey`, `UndeclaredFeature` | Helper types that keep declared keys on the typed overload |
 | `ScopeContext` | The scope argument of `get` |

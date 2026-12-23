@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { diffManifests, generateTypes, tsTypeOf } from "../src/tools.js";
+import { GAMES, configsOf, broken } from "../testlib/screens.js";
 import manifestB from "../fixtures/manifest_b.mjs";
 
 const manifestA = JSON.parse(readFileSync(new URL("../fixtures/manifest_a.json", import.meta.url), "utf8"));
@@ -120,4 +121,27 @@ test("types: schema forms (enum, localizable, optional, show-if) and json withou
   assert.equal(tsTypeOf({ data_type: "string", allowed_values: [{ value: "a" }], open_values: true }), "string");
   assert.equal(tsTypeOf({ data_type: "number", allowed_values: [{ value: 1 }, { value: 2 }] }), "1 | 2");
   assert.match(tsTypeOf({ data_type: "json", json_schema: { type: "object", required: ["t"], properties: { t: { type: "string", localizable: true }, o: { type: "number" } } } }), /t: string \| Record<string, string>;\s+o\?: number;/);
+});
+
+test("diff: what a changed placement, shop or screen takes away from running offers is breaking", () => {
+  for (const V of GAMES) {
+    const all = configsOf(V, { portrait: "a.png", wide: "b.png", option: "c.png" });
+    const after = (key, change) => { const d = diffManifests({ configs: all }, { configs: broken(all, key, change) }); return [texts(d.breaking), texts(d.nonBreaking)]; };
+    assert.deepEqual(after(V.wide, () => {}), ["", ""]);
+    let [b, n] = after(V.wide, (c) => { c.placement.layouts = [V.big]; }); assert.match(b, /layouts no longer allowed/); assert.ok(b.includes(V.small)); assert.equal(n, "");
+    [b] = after(V.wide, (c) => { c.placement.max_offers = 1; }); assert.match(b, /lowered from 2 to 1/);
+    [b] = after(V.wide, (c) => { c.placement.shop = "elsewhere"; }); assert.match(b, /moved from the shop/);
+    [b, n] = after(V.wide, (c) => { c.placement.max_offers = 3; c.placement.display = "list"; }); assert.equal(b, ""); assert.match(n, /raised from 2 to 3/); assert.match(n, /changed from rotate to list/);
+    [b, n] = after(V.screens[0], (c) => { c.screen.marks.pop(); }); assert.equal(b, ""); assert.match(n, /players receive none of them/);
+    [b, n] = after(V.shop, (c) => { c.shop.screens.pop(); }); assert.equal(b, ""); assert.match(n, /screens changed/);
+    [b] = after(V.wide, (c) => { c.schema = "$location"; }); assert.match(b, /kind changed from \$placement to \$location/);
+  }
+});
+
+test("types: what has no value is not a key of get()", () => {
+  for (const V of GAMES) {
+    const t = generateTypes({ configs: configsOf(V, { portrait: "a.png", wide: "b.png", option: "c.png" }) }), keys = t.slice(t.indexOf("interface ConfigKeys"));
+    for (const k of [V.shop, V.wide, V.big, V.screens[0]]) assert.ok(!new RegExp('^    "?' + k.replace(".", "\\.") + '"?: ', "m").test(keys), k);
+    assert.match(keys, new RegExp('^    "?' + V.loc + '"?: ', "m"));
+  }
 });

@@ -63,3 +63,23 @@ void bad;
 declare const dynamicKey: string;
 const dyn: number = gj.config.get(dynamicKey, 1);
 void dyn;
+
+/* shops, placements and screens: declared, and read back */
+const spots: ConfigDefinition[] = [
+  { key: "sh", behaviour: "b", data_type: "json", schema: "$shop", shop: { screens: ["sc"] } },
+  { key: "sp", behaviour: "b", data_type: "json", schema: "$placement", placement: { shop: "sh", layouts: ["l"], max_offers: 2, display: "rotate" } },
+  { key: "sc", behaviour: "b", data_type: "json", schema: "$screen", screen: { captures: ["a.json"], names: { variants: { v: "V" } } } },
+  { key: "sd", behaviour: "b", data_type: "json", schema: "$screen", screen: { variants: [{ key: "v", width: 1, height: 1, picture: "a.png" }], marks: [{ target: "sp", rects: { v: [0, 0, 1, 1] } }] } },
+];
+void spots;
+/* @ts-expect-error the old shop declaration is gone */
+const oldShop: ConfigDefinition = { key: "k", behaviour: "b", data_type: "json", schema: "$shop", shop: { blocks: ["l"] } };
+void oldShop;
+void gj.getShop("sh").then((shop) => {
+  const offer = shop?.placements["sp"]?.offers[0];
+  if (!offer) return;
+  const id: string | null = gj.trackOfferClick("sp", offer, "sku_a");
+  gj.markOfferShown("sp", offer); gj.trackOfferDismiss("sp", offer); void id;
+  /* @ts-expect-error an offer, not its id */
+  gj.markOfferShown("sp", offer.offer_id);
+});

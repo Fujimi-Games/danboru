@@ -27,12 +27,19 @@ const GUARDRAIL_ACTIONS = ["alert", "auto_disable"];
 const UNSUPPORTED_SCHEMA = ["$ref", "oneOf", "anyOf", "allOf", "not", "if", "then", "else", "patternProperties", "dependencies", "dependentRequired", "const", "prefixItems"];
 const DEF_FIELDS = ["key", "display_name", "description", "behaviour", "data_type", "default", "constraints", "allowed_values", "open_values", "json_schema", "unit", "unit_scale",
   "localizable", "ref_kind", "scope", "scope_kind", "scope_axis_ref", "client_visible", "group", "tags", "feature", "feature_label", "is_master", "since_build", "until_build",
-  "min_app_version", "review", "max_duration", "must_have_end", "rules", "guardrails", "note", "sample", "schema", "location", "layout", "params", "shop"];
-/* Parameters, Layouts and Locations, Shops: the same rules check_params, check_layout, check_location and check_shop apply on publish */
+  "min_app_version", "review", "max_duration", "must_have_end", "rules", "guardrails", "note", "sample", "schema", "location", "layout", "params", "shop", "screen", "placement"];
+/* Parameters, Layouts, Locations, Shops, Screens and Placements: the same rules check_params, check_layout, check_location, check_shop,
+ * check_screen, check_placement and check_store_links apply on publish. Pictures are file paths here; `danboru publish` uploads them. */
 export const LOCATION_SCHEMA = "$location";
 export const LAYOUT_SCHEMA = "$layout";
 export const SHOP_SCHEMA = "$shop";
-const SPECIAL_SCHEMAS = [LOCATION_SCHEMA, LAYOUT_SCHEMA, SHOP_SCHEMA];
+export const SCREEN_SCHEMA = "$screen";
+export const PLACEMENT_SCHEMA = "$placement";
+export const SPECIAL_SCHEMAS = [LOCATION_SCHEMA, LAYOUT_SCHEMA, SHOP_SCHEMA, SCREEN_SCHEMA, PLACEMENT_SCHEMA];
+export const VALUELESS = [LAYOUT_SCHEMA, SHOP_SCHEMA, SCREEN_SCHEMA, PLACEMENT_SCHEMA];   /* they describe the game; no value, so no default */
+export const PLACEMENT_DISPLAYS = ["single", "rotate", "list"];
+export const TARGET_KEY = /^[a-z][a-z0-9_.]{0,254}$/;
+const PICTURE_FILE = /\.(png|jpe?g|webp)$/i;
 const PARAM_TYPES = ["text", "long_text", "html", "number", "boolean", "choice", "image", "action", "list", "product"];
 const PARAM_ATTRS = ["key", "display_name", "description", "type", "required", "max_length", "min", "max", "integer", "options", "actions", "params", "min_items", "max_items", "item_label"];
 const MAX_LENGTH_LIMIT = { text: 2000, long_text: 20000, html: 50000 };
@@ -68,7 +75,8 @@ function checkParams(ps, at, P, depth) {
       else {
         const vals = new Set();
         f.options.forEach((o) => {
-          if (!isObj(o) || Object.keys(o).some((k) => k !== "value" && k !== "display_name")) { P(where + ": an option is {value, display_name}"); return; }
+          if (!isObj(o) || Object.keys(o).some((k) => ["value", "display_name", "image"].indexOf(k) < 0)) { P(where + ": an option is {value, display_name, image}"); return; }
+          if (o.image !== undefined && (typeof o.image !== "string" || !PICTURE_FILE.test(o.image))) P(where + ": an option image is a .png, .jpg or .webp file");
           if (typeof o.value !== "string" || chars(o.value) < 1 || chars(o.value) > 200) P(where + ": an option value is text up to 200 characters");
           else if (vals.has(o.value)) P(where + ": option " + o.value + " is declared twice"); else vals.add(o.value);
           if (o.display_name !== undefined && (typeof o.display_name !== "string" || chars(o.display_name) > 120)) P(where + ": an option display_name is text up to 120 characters");
@@ -130,16 +138,133 @@ function paramValueProblems(ps, v, at, inLayout) {
   });
   return out;
 }
-/* a $shop: which Layouts its blocks may be (none listed: every Layout of the game) and how many pages */
+/* a list of 1 to `max` different keys; false when it is not one */
+function keyList(l, max, at, what, P) {
+  if (!Array.isArray(l) || l.length < 1 || l.length > max || l.some((x) => typeof x !== "string" || !TARGET_KEY.test(x))) { P(at + " is a list of 1 to " + max + " " + what + " keys"); return false; }
+  if (new Set(l).size !== l.length) { P(at + " lists a " + what + " twice"); return false; }
+  return true;
+}
+const onlyKeys = (o, keys, at, P) => Object.keys(o).forEach((k) => { if (keys.indexOf(k) < 0) P(at + " has " + keys.join(", ") + " only ('" + k + "' is not one)"); });
+/* a $shop: the screens it is drawn on, in order */
 function checkShop(sh, P) {
-  if (sh === undefined) return;   /* left out: every Layout, 10 pages. null is not the same: the server refuses it */
-  if (!isObj(sh)) { P("shop is an object (leave it out for every Layout and 10 pages)"); return; }
-  Object.keys(sh).forEach((k) => { if (k !== "blocks" && k !== "max_pages") P("shop has blocks and max_pages only ('" + k + "' is not one)"); });
-  if (sh.max_pages !== undefined && !isWhole(sh.max_pages, 1, 20)) P("shop.max_pages is a whole number from 1 to 20");
-  if (sh.blocks !== undefined) {
-    if (!Array.isArray(sh.blocks) || sh.blocks.length < 1 || sh.blocks.length > 50 || sh.blocks.some((l) => typeof l !== "string" || !/^[a-z][a-z0-9_.]{0,254}$/.test(l))) P("shop.blocks is a list of 1 to 50 layout keys");
-    else if (new Set(sh.blocks).size !== sh.blocks.length) P("shop.blocks lists a layout twice");
+  if (!isObj(sh)) { P("a $shop needs a shop object: { screens: [...] }"); return; }
+  if (sh.blocks !== undefined || sh.max_pages !== undefined) { P("shop.blocks and shop.max_pages are gone: a shop lists its screens, and each spot is a $placement"); return; }
+  onlyKeys(sh, ["screens"], "shop", P);
+  keyList(sh.screens, 10, "shop.screens", "screen", P);
+}
+/* a $placement: a spot of a shop, with the Layouts it accepts and how many offers it shows */
+function checkPlacement(pl, P) {
+  if (!isObj(pl)) { P("a $placement needs a placement object"); return; }
+  onlyKeys(pl, ["shop", "layouts", "max_offers", "display"], "placement", P);
+  if (typeof pl.shop !== "string") P("placement.shop names the shop it belongs to");
+  keyList(pl.layouts, 50, "placement.layouts", "layout", P);
+  if (!isWhole(pl.max_offers, 1, 20)) P("placement.max_offers is a whole number from 1 to 20");
+  if (PLACEMENT_DISPLAYS.indexOf(pl.display) < 0) P("placement.display is " + PLACEMENT_DISPLAYS.join(", "));
+  else if (pl.display === "single" && pl.max_offers !== 1) P("a single placement has max_offers 1");
+}
+/* {key, display_name?}: the shared start of a variant, a section and a layer; false when it cannot be read further */
+function checkNamed(x, at, allowed, P) {
+  if (!isObj(x)) { P(at + " is an object"); return false; }
+  onlyKeys(x, allowed, at, P);
+  if (typeof x.key !== "string" || !/^[a-z][a-z0-9_]{0,63}$/.test(x.key)) { P(at + ": key is snake_case, up to 64 characters"); return false; }
+  if (x.display_name !== undefined && (typeof x.display_name !== "string" || !x.display_name.trim() || chars(x.display_name.trim()) > 120)) P(at + ": display_name is 1 to 120 characters");
+  return true;
+}
+/* sc[name] as a list of `min` to `max` parts, each read by one(part, where); no list reads as none */
+function parts(sc, name, min, max, P, one) {
+  const l = sc[name], at = "screen." + name;
+  if (l === undefined && !min) return;
+  if (!Array.isArray(l) || l.length < min || l.length > max) P(at + " is a list of " + min + " to " + max);
+  else l.forEach((x, n) => one(x, at + "[" + n + "]"));
+}
+/* {<variant>: [x, y, width, height]}, inside the picture of that variant */
+function checkRects(rects, at, sizes, P) {
+  if (!isObj(rects) || !Object.keys(rects).length) { P(at + ": rects names at least one variant"); return; }
+  Object.keys(rects).forEach((v) => {
+    const r = rects[v], size = sizes.get(v);
+    if (!size) P(at + ": rects names the variant " + v + ", which this screen does not have");
+    else if (!Array.isArray(r) || r.length !== 4 || r.some((n) => typeof n !== "number" || !isFinite(n))) P(at + ": a rectangle is [x, y, width, height] in pixels");
+    else if (r[0] < 0 || r[1] < 0 || r[2] <= 0 || r[3] <= 0 || r[0] + r[2] > size.width || r[1] + r[3] > size.height) P(at + ": the rectangle for " + v + " is outside the picture");
+  });
+}
+/* a $screen: written out (variants, sections, marks), or named by its capture files, which `danboru capture` writes and publish reads */
+export function checkScreen(sc, P) {
+  if (!isObj(sc)) { P("a $screen needs a screen object"); return; }
+  if (sc.captures !== undefined) {
+    onlyKeys(sc, ["captures", "names"], "a screen read from captures", P);
+    if (!Array.isArray(sc.captures) || sc.captures.length < 1 || sc.captures.length > 6 || sc.captures.some((c) => typeof c !== "string" || !/\.json$/i.test(c))) P("screen.captures is a list of 1 to 6 capture files (.json)");
+    else if (new Set(sc.captures).size !== sc.captures.length) P("screen.captures lists a file twice");
+    if (sc.names !== undefined) {
+      if (!isObj(sc.names)) P("screen.names is { variants, sections, layers }");
+      else {
+        onlyKeys(sc.names, ["variants", "sections", "layers"], "screen.names", P);
+        Object.keys(sc.names).forEach((k) => { if (!isObj(sc.names[k]) || Object.keys(sc.names[k]).some((n) => typeof sc.names[k][n] !== "string")) P("screen.names." + k + " maps a key to its display name"); });
+      }
+    }
+    return;
   }
+  onlyKeys(sc, ["variants", "sections", "marks"], "screen", P);
+  const sizes = new Map(), secs = new Set(), targets = new Set(), layers = new Map();
+  const once = (seen, key, at) => { if (seen.has(key)) P(at + " is declared twice"); };
+  parts(sc, "variants", 1, 6, P, (v, where) => {
+    if (!checkNamed(v, where, ["key", "display_name", "width", "height", "picture"], P)) return;
+    const at = "variant " + v.key;
+    once(sizes, v.key, at);
+    sizes.set(v.key, v);
+    if (!isWhole(v.width, 1, 4096) || !isWhole(v.height, 1, 16384)) P(at + ": width is a whole number from 1 to 4096 and height from 1 to 16384");
+    if (typeof v.picture !== "string" || !PICTURE_FILE.test(v.picture)) P(at + ": picture is a .png, .jpg or .webp file");
+  });
+  parts(sc, "sections", 0, 30, P, (x, where) => {
+    if (!checkNamed(x, where, ["key", "display_name", "rects"], P)) return;
+    const at = "section " + x.key;
+    once(secs, x.key, at);
+    secs.add(x.key);
+    checkRects(x.rects, at, sizes, P);
+  });
+  parts(sc, "marks", 0, 60, P, (x, where) => {
+    if (!isObj(x)) { P(where + " is an object"); return; }
+    onlyKeys(x, ["target", "section", "layer", "rects"], where, P);
+    if (typeof x.target !== "string" || !TARGET_KEY.test(x.target)) { P(where + ".target is a placement or location key"); return; }
+    const at = "mark " + x.target, layer = x.layer;
+    if (targets.has(x.target)) P(x.target + " is marked twice on this screen");
+    targets.add(x.target);
+    if (x.section !== undefined && !secs.has(x.section)) P(at + ": section names a section of this screen");
+    if (layer !== undefined && checkNamed(layer, at + ": layer", ["key", "display_name"], P) && layer.display_name !== undefined) {
+      if (layers.has(layer.key) && layers.get(layer.key) !== layer.display_name) P("the layer " + layer.key + " has two names");
+      layers.set(layer.key, layer.display_name);
+    }
+    checkRects(x.rects, at, sizes, P);
+  });
+}
+/* what one definition cannot show alone: keys that name other definitions of the manifest */
+function checkStoreLinks(configs, problems, warnings) {
+  const defs = new Map(configs.filter((c) => isObj(c) && SPECIAL_SCHEMAS.indexOf(c.schema) >= 0).map((c) => [c.key, c]));
+  const is = (k, schema) => defs.has(k) && defs.get(k).schema === schema;
+  const list = (o, k) => (isObj(o) && Array.isArray(o[k]) ? o[k] : []);
+  const marked = new Set(); let unread = false;
+  defs.forEach((c) => {
+    const P = (m) => problems.push("configs (" + c.key + "): " + m);
+    const names = (at, keys, schema) => keys.forEach((k) => { if (!is(k, schema)) P(at + " names '" + k + "', which is not a " + schema + " of this manifest"); });
+    if (c.schema === LOCATION_SCHEMA) names("location.layouts", list(c.location, "layouts"), LAYOUT_SCHEMA);
+    if (c.schema === SHOP_SCHEMA) names("shop.screens", list(c.shop, "screens"), SCREEN_SCHEMA);
+    if (c.schema === PLACEMENT_SCHEMA && isObj(c.placement)) {
+      if (typeof c.placement.shop === "string") names("placement.shop", [c.placement.shop], SHOP_SCHEMA);
+      names("placement.layouts", list(c.placement, "layouts"), LAYOUT_SCHEMA);
+    }
+    if (c.schema === SCREEN_SCHEMA) {
+      if (isObj(c.screen) && c.screen.captures !== undefined) unread = true;
+      list(c.screen, "marks").forEach((x) => {
+        const t = isObj(x) ? x.target : undefined;
+        if (typeof t !== "string") return;
+        marked.add(t);
+        if (is(t, PLACEMENT_SCHEMA)) {
+          const pl = defs.get(t).placement, shop = isObj(pl) ? defs.get(pl.shop) : undefined;
+          if (shop && list(shop.shop, "screens").indexOf(c.key) < 0) P("it marks the placement '" + t + "', but the shop of that placement does not list this screen");
+        } else if (!is(t, LOCATION_SCHEMA)) P("a mark names '" + t + "', which is not a $placement or a $location of this manifest");
+      });
+    }
+  });
+  if (!unread) defs.forEach((c) => { if (c.schema === PLACEMENT_SCHEMA && !marked.has(c.key)) warnings.push("configs (" + c.key + "): no screen marks this placement"); });
 }
 function checkLayout(lay, P) {
   if (!isObj(lay)) { P("a $layout needs a layout object"); return; }
@@ -148,7 +273,7 @@ function checkLayout(lay, P) {
 }
 function checkLocation(loc, P) {
   if (!isObj(loc)) { P("a $location needs a location object"); return; }
-  if (["fields", "actions", "accepts", "presentations", "blocks"].some((k) => loc[k] !== undefined)) { P("a location has max_items, context and layouts; item fields and actions are declared in Layouts"); return; }
+  if (["fields", "actions", "accepts", "presentations", "blocks"].some((k) => loc[k] !== undefined)) { P("a location has max_items, context and layouts only"); return; }
   Object.keys(loc).forEach((k) => { if (["max_items", "context", "layouts"].indexOf(k) < 0) P("location has max_items, context and layouts only ('" + k + "' is not one)"); });
   if (!isWhole(loc.max_items, 1, 20)) P("location.max_items is a whole number from 1 to 20");
   if (loc.context !== undefined) {
@@ -162,10 +287,7 @@ function checkLocation(loc, P) {
       });
     }
   }
-  if (loc.layouts !== undefined) {
-    if (!Array.isArray(loc.layouts) || loc.layouts.length < 1 || loc.layouts.length > 50 || loc.layouts.some((l) => typeof l !== "string" || !/^[a-z][a-z0-9_.]{0,254}$/.test(l))) P("location.layouts is a list of 1 to 50 layout keys");
-    else if (new Set(loc.layouts).size !== loc.layouts.length) P("location.layouts lists a layout twice");
-  }
+  if (loc.layouts !== undefined) keyList(loc.layouts, 50, "location.layouts", "layout", P);
 }
 const PLATFORM_FIELDS = ["config_id", "status", "origin", "schema_version", "manifest_hash"];
 const MANIFEST_SECTIONS = ["app", "events", "properties", "roleMappings", "configs", "progressDefinitions", "actionKeys", "scopeAxes", "purposes", "items", "entitlements", "placements", "products", "resources", "achievements", "avatars", "cards", "moderation", "profile", "discord"];
@@ -250,7 +372,7 @@ function checkSchemaDef(s, path, out) {
   if (s.localizable !== undefined && s.type !== "string") out.problems.push(path + ": localizable applies to type string only");
   if (s["x-ref"] !== undefined) {
     if (REF_KINDS.indexOf(s["x-ref"]) < 0) out.problems.push(path + ": x-ref must be one of " + REF_KINDS.join(", ") + (s["x-ref"] === "content" ? " ('content' has no registry; use item or entitlement)" : ""));
-    if (s.type !== "string") out.problems.push(path + ": x-ref applies to type string (one reference); for a list use an array whose items carry x-ref");
+    if (s.type !== "string") out.problems.push(path + ": x-ref applies to type string; for a list use an array whose items carry x-ref");
   }
   if (s["x-unit"] !== undefined && typeof s["x-unit"] !== "string") out.problems.push(path + ": x-unit must be text");
   if (s.required !== undefined) {
@@ -421,29 +543,20 @@ function checkConfigDef(c, i, ctx, out) {
   const P = (m) => out.problems.push(at + ": " + m), W = (m) => out.warnings.push(at + ": " + m);
   if (!isObj(c)) { out.problems.push("configs[" + i + "] must be an object"); return; }
   if (typeof c.key !== "string" || !CONFIG_KEY.test(c.key) || c.key.length > 255) { P("key must be snake_case or dotted (letters, digits, underscore, dot), at most 255 characters"); return; }
-  if (!/^[a-z]/.test(c.key) || c.key !== c.key.toLowerCase()) W("key is not lower snake_case; the console and the platform use lower snake_case or dotted keys");
+  if (!/^[a-z]/.test(c.key) || c.key !== c.key.toLowerCase()) W("key is not lower snake_case or dotted");
   if (CONFIG_TYPES.indexOf(c.data_type) < 0) { P("data_type must be one of " + CONFIG_TYPES.join(", ")); return; }
   Object.keys(c).forEach((k) => {
     if (k.charAt(0) === "_") return;
     if (PLATFORM_FIELDS.indexOf(k) >= 0) W(k + " is assigned by the platform and is ignored");
     else if (DEF_FIELDS.indexOf(k) < 0) W("unknown field '" + k + "' is ignored");
   });
-  if (c.schema !== undefined && SPECIAL_SCHEMAS.indexOf(c.schema) < 0) W("schema '" + c.schema + "' is not known; only '" + LOCATION_SCHEMA + "' (a Location), '" + LAYOUT_SCHEMA + "' (a Layout) and '" + SHOP_SCHEMA + "' (a Shop) have a meaning, so this knob is an ordinary value");
-  if (c.location !== undefined && c.schema !== LOCATION_SCHEMA) W("location is ignored without schema '" + LOCATION_SCHEMA + "'");
-  if (c.layout !== undefined && c.schema !== LAYOUT_SCHEMA) W("layout is ignored without schema '" + LAYOUT_SCHEMA + "'");
-  if (c.shop !== undefined && c.schema !== SHOP_SCHEMA) W("shop is ignored without schema '" + SHOP_SCHEMA + "'");
+  if (c.schema !== undefined && SPECIAL_SCHEMAS.indexOf(c.schema) < 0) W("schema '" + c.schema + "' is not known; only " + SPECIAL_SCHEMAS.join(", ") + " have a meaning, so this knob is an ordinary value");
+  SPECIAL_SCHEMAS.forEach((x) => { const f = x.slice(1); if (c[f] !== undefined && c.schema !== x) W(f + " is ignored without schema '" + x + "'"); });
   if (c.params !== undefined && SPECIAL_SCHEMAS.indexOf(c.schema) >= 0) W("params is ignored with schema '" + c.schema + "' (a Layout declares its parameters in layout.params)");
-  if (c.schema === LOCATION_SCHEMA) {
-    if (c.data_type !== "json") P("a $location is data_type json");
-    else checkLocation(c.location, P);
-  } else if (c.schema === LAYOUT_SCHEMA) {
-    if (c.data_type !== "json") P("a $layout is data_type json");
-    else checkLayout(c.layout, P);
-    if (c.default !== undefined && c.default !== null) P("a layout has no value, so no default");
-  } else if (c.schema === SHOP_SCHEMA) {
-    if (c.data_type !== "json") P("a $shop is data_type json");
-    else checkShop(c.shop, P);
-    if (c.default !== undefined && c.default !== null) P("a shop has no value, so no default (it is designed on the console's Shop layout page)");
+  if (SPECIAL_SCHEMAS.indexOf(c.schema) >= 0) {
+    if (c.data_type !== "json") P("a " + c.schema + " is data_type json");
+    else ({ [LOCATION_SCHEMA]: checkLocation, [LAYOUT_SCHEMA]: checkLayout, [SHOP_SCHEMA]: checkShop, [SCREEN_SCHEMA]: checkScreen, [PLACEMENT_SCHEMA]: checkPlacement })[c.schema](c[c.schema.slice(1)], P);
+    if (VALUELESS.indexOf(c.schema) >= 0 && c.default !== undefined && c.default !== null) P("a " + c.schema + " has no value, so no default");
   } else if (c.params !== undefined) {
     if (c.data_type !== "json") P("params apply to json configs");
     else {
@@ -453,9 +566,9 @@ function checkConfigDef(c, i, ctx, out) {
       if (out.problems.length === before && c.default !== undefined && c.default !== null) paramValueProblems(c.params, c.default, "default", false).forEach(P);
     }
   }
-  if (!c.behaviour) W("behaviour is missing (what this key changes in the game; required for verified status)");
+  if (!c.behaviour) W("behaviour is missing (what this key changes in the game)");
   if (c.display_name !== undefined && typeof c.display_name !== "string") P("display_name must be text");
-  if (c.note !== undefined) { if (typeof c.note !== "string" || c.note.length > 1000) P("note must be text of at most 1000 characters"); else W("note is written by the console only (an operator note); the value in the manifest is dropped"); }
+  if (c.note !== undefined) { if (typeof c.note !== "string" || c.note.length > 1000) P("note must be text of at most 1000 characters"); else W("note is written by the console only; the value in the manifest is dropped"); }
   /* constraints */
   const k = c.constraints;
   if (k !== undefined && !isObj(k)) P("constraints must be an object");
@@ -494,7 +607,7 @@ function checkConfigDef(c, i, ctx, out) {
     if (c.data_type !== "number") P("unit_scale applies to number only");
     if (!isObj(u)) P("unit_scale must be { factor, unit, decimals? }");
     else {
-      if (!(typeof u.factor === "number" && u.factor > 0 && isFinite(u.factor))) P("unit_scale.factor must be a number above 0 (display value = stored value x factor)");
+      if (!(typeof u.factor === "number" && u.factor > 0 && isFinite(u.factor))) P("unit_scale.factor must be a number above 0");
       if (typeof u.unit !== "string" || !u.unit) P("unit_scale.unit is required: the unit the operator sees");
       if (u.decimals !== undefined && !(Number.isInteger(u.decimals) && u.decimals >= 0 && u.decimals <= 6)) P("unit_scale.decimals must be a whole number from 0 to 6");
     }
@@ -535,18 +648,18 @@ function checkConfigDef(c, i, ctx, out) {
     else {
       Object.keys(r).forEach((n) => { if (["level", "approvers", "reason_required", "why"].indexOf(n) < 0) W("review." + n + " is not a known field and is ignored"); });
       if (REVIEW_LEVELS.indexOf(r.level) < 0) P("review.level must be one of " + REVIEW_LEVELS.join(", "));
-      if (r.approvers !== undefined && !(Number.isInteger(r.approvers) && r.approvers >= 1 && r.approvers <= 5)) P("review.approvers must be a whole number from 1 to 5 (the people who must sign off, the author counting as the first)");
-      else if (r.level === "sensitive" && r.approvers !== undefined && r.approvers < 2) P("a sensitive knob needs review.approvers of at least 2, so a change is never scheduled by one person when the app turns review on (review_policy game_declared)");
+      if (r.approvers !== undefined && !(Number.isInteger(r.approvers) && r.approvers >= 1 && r.approvers <= 5)) P("review.approvers must be a whole number from 1 to 5 (the author is the first)");
+      else if (r.level === "sensitive" && r.approvers !== undefined && r.approvers < 2) P("a sensitive knob needs review.approvers of at least 2, so with review on nobody schedules a change alone");
       else if (r.level === "standard" && r.approvers !== undefined && r.approvers > 1) W("review.approvers has no effect at level 'standard'");
       if (r.reason_required !== undefined && typeof r.reason_required !== "boolean") P("review.reason_required must be true or false");
       if (r.why !== undefined && typeof r.why !== "string") P("review.why must be text: the sentence the reviewer reads");
-      if (r.level === "sensitive" && !r.why) W("review.why is missing; the reviewer (when the app turns review on) sees no reason why this knob needs a second person");
+      if (r.level === "sensitive" && !r.why) W("review.why is missing; a reviewer sees no reason why this knob needs a second person");
     }
   }
   if (c.max_duration !== undefined && c.max_duration !== null) {
     const d = c.max_duration;
     if (typeof d === "number") { if (!(d > 0 && isFinite(d))) P("max_duration must be above 0"); else W("max_duration as a bare number means hours; write { value: " + d + ", unit: \"hours\" }"); }
-    else if (!isObj(d)) P("max_duration must be { value, unit } with unit hours or days, for example { value: 3, unit: \"days\" }");
+    else if (!isObj(d)) P("max_duration must be { value, unit } with unit hours or days, as { value: 3, unit: \"days\" }");
     else {
       if (!(typeof d.value === "number" && d.value > 0 && isFinite(d.value))) P("max_duration.value must be a number above 0");
       if (DURATION_UNITS.indexOf(d.unit) < 0) P("max_duration.unit must be hours or days");
@@ -554,7 +667,7 @@ function checkConfigDef(c, i, ctx, out) {
   }
   if (c.must_have_end !== undefined && typeof c.must_have_end !== "boolean") P("must_have_end must be true or false");
   if (c.guardrails !== undefined) {
-    W("guardrails are authored on bundles in the console; a definition-level guardrails list is checked here for shape but is not part of a definition and is not used");
+    W("guardrails are authored on bundles in the console; a definition-level guardrails list is only checked for shape and is not used");
     validateGuardrails(c.guardrails).forEach((m) => P("guardrails: " + m));
   }
   /* allowed values and default */
@@ -571,7 +684,7 @@ function checkConfigDef(c, i, ctx, out) {
       });
     }
   }
-  if (c["default"] === undefined) { if (c.schema !== LAYOUT_SCHEMA && c.schema !== SHOP_SCHEMA) W("default is missing"); }   /* a Layout or a shop has no value of its own */
+  if (c["default"] === undefined) { if (VALUELESS.indexOf(c.schema) < 0) W("default is missing"); }
   else checkValue(c, c["default"], false, ctx.opts).forEach((m) => P("default " + m));
   ctx.refWarn.forEach((m) => out.warnings.push(at + ": " + m)); ctx.refWarn.length = 0;
 }
@@ -649,15 +762,7 @@ export function validateManifest(m) {
   ctx.opts = { refs: buildRefs(m), refSink: ctx.refWarn };
   configs.forEach((c, i) => checkConfigDef(c, i, ctx, out));
   dup(configs, "key", "Config");
-  /* every layout a Location lists is a $layout of this manifest */
-  const layoutKeys = new Set(configs.filter((c) => isObj(c) && c.schema === LAYOUT_SCHEMA).map((c) => c.key));
-  configs.forEach((c) => {
-    if (isObj(c) && c.schema === LOCATION_SCHEMA && isObj(c.location) && Array.isArray(c.location.layouts))
-      c.location.layouts.forEach((l) => { if (!layoutKeys.has(l)) problems.push("configs (" + c.key + "): location.layouts names '" + l + "', which is not a $layout of this manifest"); });
-    /* every layout a shop lists is a $layout of this manifest */
-    if (isObj(c) && c.schema === SHOP_SCHEMA && isObj(c.shop) && Array.isArray(c.shop.blocks))
-      c.shop.blocks.forEach((l) => { if (!layoutKeys.has(l)) problems.push("configs (" + c.key + "): shop.blocks names '" + l + "', which is not a $layout of this manifest"); });
-  });
+  checkStoreLinks(configs, problems, warnings);
   /* feature groups: one master per feature */
   const features = {};
   configs.forEach((c) => { if (c && c.feature && typeof c.feature === "string") (features[c.feature] = features[c.feature] || []).push(c); });
@@ -678,7 +783,7 @@ export function validateManifest(m) {
   checkModeration(m.moderation, out);
   checkDiscord(m.discord, out);
   checkApp(m.app, out);
-  if (arr("products").length) warnings.push("products: the studio creates products in the console from your resources; this section is not published");
+  if (arr("products").length) warnings.push("products: the studio creates products in the console; this section is not published");
   return { ok: problems.length === 0, problems, warnings };
 }
 
@@ -698,7 +803,7 @@ function checkResources(list, out) {
     Object.keys(r).forEach((k) => { if (k.charAt(0) !== "_" && RESOURCE_FIELDS.indexOf(k) < 0) P(at + ": '" + k + "' is not a resource field (" + RESOURCE_FIELDS.join(", ") + ")"); });
     if (typeof r.display_name !== "string" || !r.display_name.trim() || r.display_name.trim().length > 80) P(at + ": display_name is 1 to 80 characters");
     if (r.description !== undefined && (typeof r.description !== "string" || r.description.length > 500)) P(at + ": description is up to 500 characters");
-    if (typeof r.stackable !== "boolean") P(at + ": stackable is true (a quantity, like a currency) or false (owned or not, like an unlock)");
+    if (typeof r.stackable !== "boolean") P(at + ": stackable is true (a quantity) or false (owned or not)");
     if (r.max_quantity !== undefined && (r.stackable !== true || !isWhole(r.max_quantity, 1, 1e12))) P(at + ": max_quantity is a whole number from 1 to 1,000,000,000,000, for a stackable resource only");
     if (typeof r.image !== "string" || !RESOURCE_IMAGE.test(r.image)) P(at + ": image is the path of a .png, .jpg or .webp file, relative to the manifest");
   });
@@ -738,7 +843,7 @@ function checkDiscord(d, out) {
   if (d === undefined) return;
   if (!isObj(d)) { P("discord must be an object with a links list"); return; }
   Object.keys(d).forEach((k) => { if (k.charAt(0) !== "_" && k !== "links") P("discord: '" + k + "' is not a field (links)"); });
-  if (!Array.isArray(d.links)) { P("discord.links must be a list (an empty list removes every link the manifest made)"); return; }
+  if (!Array.isArray(d.links)) { P("discord.links must be a list (empty removes every link the manifest made)"); return; }
   if (d.links.length > 20) P("discord.links: up to 20");
   const seen = new Set();
   d.links.forEach((l, i) => {
@@ -777,8 +882,8 @@ function checkNetwork(achievements, avatars, events, out) {
     else { at += " (" + v.key + ")"; if (seenV.has(v.key)) P("Avatar '" + v.key + "' is declared twice"); seenV.set(v.key, v.unlock); }
     Object.keys(v).forEach((k) => { if (k.charAt(0) !== "_" && AVATAR_FIELDS.indexOf(k) < 0) P(at + ": '" + k + "' is not an avatar field (" + AVATAR_FIELDS.join(", ") + ")"); });
     if (typeof v.display_name !== "string" || !v.display_name.trim() || v.display_name.trim().length > 80) P(at + ": display_name is 1 to 80 characters");
-    if (["achievement", "reward", "game_call"].indexOf(v.unlock) < 0) P(at + ": unlock is achievement, reward (a Shing backer reward) or game_call (granted by your game server)");
-    if (typeof v.image !== "string" || !/\.(png|webp)$/i.test(v.image)) P(at + ": image is the path of a square .png or .webp file (256 to 1024 pixels), relative to the manifest");
+    if (["achievement", "reward", "game_call"].indexOf(v.unlock) < 0) P(at + ": unlock is achievement, reward (from Shing) or game_call (your game server)");
+    if (typeof v.image !== "string" || !/\.(png|webp)$/i.test(v.image)) P(at + ": image is the path of a square .png or .webp file, relative to the manifest (256 to 1024 pixels)");
   });
   if (achievements.length > 500) P("achievements: up to 500");
   achievements.forEach((a, i) => {
@@ -817,7 +922,7 @@ function checkNetwork(achievements, avatars, events, out) {
           if (["gt", "gte", "lt", "lte"].indexOf(c.op) >= 0 && typeof c.value !== "number") P(ct + ": a comparison needs a number");
         });
       }
-    } else P(at + ": check is server (your game server reports it) or rule (Metaru checks it from events)");
+    } else P(at + ": check is server (your game server reports it) or rule (checked from events)");
   });
   if (total > POINTS_CAP) P("achievements add up to " + total + " points; a game may have at most " + POINTS_CAP);
 }
@@ -838,7 +943,7 @@ function checkCards(cards, out) {
     else { at += " (" + c.key + ")"; if (seen.has(c.key)) P("Card '" + c.key + "' is declared twice"); seen.add(c.key); }
     Object.keys(c).forEach((k) => { if (k.charAt(0) !== "_" && CARD_FIELDS.indexOf(k) < 0) P(at + ": '" + k + "' is not a card field (" + CARD_FIELDS.join(", ") + ")"); });
     if (typeof c.display_name !== "string" || !c.display_name.trim() || c.display_name.trim().length > 80) P(at + ": display_name is 1 to 80 characters");
-    if (typeof c.image !== "string" || !/\.(png|webp)$/i.test(c.image)) P(at + ": image is the path of a portrait .png or .webp file (at least 256 pixels wide, 1.3 to 1.5 times as tall as wide, up to 1024 pixels a side), relative to the manifest");
+    if (typeof c.image !== "string" || !/\.(png|webp)$/i.test(c.image)) P(at + ": image is the path of a portrait .png or .webp file, relative to the manifest (256 pixels wide or more, 1.3 to 1.5 times as tall, up to 1024)");
   });
 }
 

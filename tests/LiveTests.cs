@@ -384,7 +384,7 @@ namespace Fujimi.Danboru.Tests
                     var ctx = GJJson.Obj(GJJson.Obj(b["p_identity"]).ContainsKey("context") ? GJJson.Obj(b["p_identity"])["context"] : null);
                     return new HttpResult(200, ConfigAnswer("{\"key\":\"home.top\",\"value\":" + (ctx != null && ctx.ContainsKey("stage") ? "[{\"item_id\":\"it_ctx\",\"layout\":\"card\",\"fields\":{}}]" : items) + ",\"max_items\":2}"));
                 }
-                if (fn == "resolve_shop") return (string)b["p_shop_key"] == "store" ? new HttpResult(200, "{\"shop_key\":\"store\",\"shop_version\":3,\"pages\":[{\"sections\":[{\"blocks\":[{\"fields\":{\"pick\":{\"sku\":\"pack_a\",\"contents\":[{\"resource\":\"res_a\",\"quantity\":5,\"image\":{\"sha256\":\"abc\",\"path\":\"resources/app_x/abc.png\"}}]}}}]}]}]}") : new HttpResult(200, "null");
+                if (fn == "resolve_shop") return (string)b["p_shop_key"] == "store" ? new HttpResult(200, "{\"shop_key\":\"store\",\"shop_version\":3,\"placements\":{\"spot_b\":{\"offers\":[]},\"spot_a\":{\"offers\":[{\"offer_id\":\"off_1\",\"layout\":\"lay_a\",\"fields\":{\"pick\":{\"sku\":\"pack_a\",\"purchase\":\"one_time\",\"price\":{\"amount_minor\":499,\"currency\":\"USD\"},\"contents\":[{\"resource\":\"res_a\",\"quantity\":5,\"image\":{\"sha256\":\"abc\",\"path\":\"resources/app_x/abc.png\"}}]}}}]}}}") : new HttpResult(200, "null");
                 return new HttpResult(200, "{}");
             };
             var c = new DanboruClient(Opts(), r, new MemorySessionStore(), clk);
@@ -406,7 +406,17 @@ namespace Fujimi.Danboru.Tests
             Check("impressions and clicks are sent with the location and item", ev.Any(e => (string)e["key"] == "$overlay_impression" && (string)GJJson.Obj(e["props"])["item_id"] == "it_1")
                 && ev.Any(e => (string)e["key"] == "$overlay_click" && (string)GJJson.Obj(e["props"])["action_key"] == "open_panel" && (string)GJJson.Obj(e["props"])["location_key"] == "home.top"), "");
             var shop = await c.GetShop("store");
-            var content = GJJson.Obj(GJJson.Arr(GJJson.Obj(GJJson.Obj(GJJson.Obj(GJJson.Arr(GJJson.Obj(GJJson.Arr(GJJson.Obj(GJJson.Arr(shop?["pages"])?[0])?["sections"])?[0])?["blocks"])?[0])?["fields"])?["pick"])?["contents"])?[0]);
+            var offer = GJJson.Obj(GJJson.Arr(GJJson.Obj(GJJson.Obj(shop?["placements"])?["spot_a"])?["offers"])?[0]);
+            var pick = GJJson.Obj(GJJson.Obj(offer?["fields"])?["pick"]);
+            var content = GJJson.Obj(GJJson.Arr(pick?["contents"])?[0]);
+            Check("an offer arrives with its layout and its product's base price; a placement without offers is an empty list", (string)offer?["layout"] == "lay_a" && (long)GJJson.Obj(pick?["price"])["amount_minor"] == 499
+                && GJJson.Arr(GJJson.Obj(GJJson.Obj(shop["placements"])["spot_b"])["offers"]).Count == 0, "");
+            var two = GJJson.Obj(GJJson.Parse("{\"offer_id\":\"off_2\",\"fields\":{\"rows\":[{\"a\":{\"sku\":\"s1\",\"purchase\":\"one_time\"}},{\"a\":{\"sku\":\"s2\",\"purchase\":\"one_time\"}}]}}"));
+            c.MarkOfferShown("spot_a", offer); c.TrackOfferDismiss("spot_a", two); c.TrackOfferClick("spot_a", two, "s2");
+            Check("an offer event without a placement or an offer is refused", c.MarkOfferShown("", offer) == null && c.TrackOfferClick("spot_a", null) == null && c.TrackOfferDismiss("spot_a", new Dictionary<string, object>()) == null, "");
+            await c.Flush();
+            var oe = r.Events().Where(e => ((string)e["key"]).StartsWith("$offer_")).Select(e => { var p = GJJson.Obj(e["props"]); return e["key"] + " " + p["placement_key"] + " " + p["offer_id"] + " " + (p.ContainsKey("sku") ? p["sku"] : "-"); }).ToList();
+            Check("offer events carry the placement, the offer and the SKU when it is certain", string.Join("|", oe) == "$offer_impression spot_a off_1 pack_a|$offer_dismiss spot_a off_2 -|$offer_click spot_a off_2 s2", string.Join("|", oe));
             Check("a shop arrives with its products' contents and resource images with urls", content != null && (string)GJJson.Obj(content["image"])["url"] == Url + "/storage/v1/object/public/overlay-assets/resources/app_x/abc.png", content == null ? "null" : GJJson.Write(content));
             Check("an unpublished shop is null, and a bad key is refused without a request", await c.GetShop("other_shop") == null && await c.GetShop("Bad Key") == null && !r.Calls.Any(x => x.Fn == "resolve_shop" && (string)x.Body["p_shop_key"] == "Bad Key"), "");
             var withStore = new DanboruClient(Opts(o => o.Store = "app_store"), r, new MemorySessionStore(), clk);

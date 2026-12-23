@@ -4,7 +4,27 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-23
+
+Shops as the game draws them: the game sends its screens and spots, the studio fills the spots with offers.
+
+### Changed
+- **Breaking:** a `$shop` is `shop: { screens }`. The old `blocks` and `max_pages` are refused by `validateManifest`, which says what to declare instead.
+- **Breaking:** `getShop` returns `{ shop_key, shop_version, etag, placements: { <key>: { offers } } }`; pages, regions, menus, sections and blocks are gone, with the types `ShopPage`, `ShopSection`, `ShopSectionLayout`, `ShopBlock` and `ShopMenuItem`.
+
+### Added
+- `schema: "$placement"` (a spot of a shop: allowed Layouts, `max_offers`, `display`) and `schema: "$screen"` (the picture of a screen per variant, its sections, and where each placement or Location is), checked as the server checks them. A placement no screen marks is a warning.
+- `danboru capture`: opens a development build in the installed Chrome, takes the pictures at full height and measures the parts tagged with `data-danboru-*` attributes or with `@danboru/web-sdk/capture` (`tagSection`, `tagMark`, `captureScreen`). The manifest names its files in `screen.captures`.
+- `image` on the options of a `choice` parameter.
+- `danboru publish` uploads the pictures of screens and options before the definitions.
+- `markOfferShown`, `trackOfferClick`, `trackOfferDismiss`: `$offer_impression`, `$offer_click` and `$offer_dismiss` with the placement, the offer and the product's SKU.
+- A product field carries `price` (`{ amount_minor, currency }`), the studio's base price; the store's own price is the one to show when there is one.
+- `danboru diff` reports changed placements, shops and screens; a Layout no longer allowed, a lower `max_offers` or another shop is breaking.
+- `@danboru/mcp` 0.5.0 (requires `@danboru/web-sdk` ^0.10.0): `manifest_validate` and `manifest_publish` read a screen's capture files, inside the working directory.
+
 ## [0.9.0] - 2026-12-22
+
+Not published to npm; its changes are part of 0.10.0.
 
 Trading cards in the manifest, and event times that survive a wrong device clock.
 

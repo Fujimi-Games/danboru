@@ -156,7 +156,7 @@ test("consent-and-privacy documents every Purpose field", () => {
 /* ------------------------------------------------------------ CLI usage in docs matches the real CLI */
 test("every danboru command and option used in bash blocks exists in the CLI help", () => {
   const help = spawnSync(process.execPath, [new URL("../bin/danboru.mjs", import.meta.url).pathname, "--help"], { encoding: "utf8" }).stdout;
-  const commands = ["validate", "hash", "diff", "types", "publish", "init"];
+  const commands = ["validate", "hash", "diff", "types", "publish", "capture", "init"];
   let seen = 0;
   for (const f of FILES) for (const b of extractBlocks(f.text)) {
     if (b.lang !== "bash") continue;
