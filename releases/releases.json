@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-23T09:41:19.515Z",
+  "generated_at": "2026-12-23T16:44:22.307Z",
   "releases": [
     {
       "sdk_name": "danboru-unity",
@@ -77,6 +77,38 @@
       "sdk_name": "danboru-mcp",
       "version": "0.3.0",
       "released_at": "2026-11-28T16:06:32.063Z",
+      "kind": "minor",
+      "security": false,
+      "changelog_url": "https://github.com/Fujimi-Games/danboru/blob/main/mcp/README.md"
+    },
+    {
+      "sdk_name": "danboru-unity",
+      "version": "0.7.1",
+      "released_at": "2026-12-22T20:56:58.381Z",
+      "kind": "patch",
+      "security": false,
+      "changelog_url": "https://github.com/Fujimi-Games/danboru/blob/main/unity/com.fujimi.danboru/CHANGELOG.md"
+    },
+    {
+      "sdk_name": "danboru-unity",
+      "version": "0.8.0",
+      "released_at": "2026-12-23T10:06:43.903Z",
+      "kind": "minor",
+      "security": false,
+      "changelog_url": "https://github.com/Fujimi-Games/danboru/blob/main/unity/com.fujimi.danboru/CHANGELOG.md"
+    },
+    {
+      "sdk_name": "danboru-web",
+      "version": "0.10.0",
+      "released_at": "2026-12-23T10:18:49.493Z",
+      "kind": "minor",
+      "security": false,
+      "changelog_url": "https://github.com/Fujimi-Games/danboru/blob/main/CHANGELOG.md"
+    },
+    {
+      "sdk_name": "danboru-mcp",
+      "version": "0.5.0",
+      "released_at": "2026-12-23T16:44:06.217Z",
       "kind": "minor",
       "security": false,
       "changelog_url": "https://github.com/Fujimi-Games/danboru/blob/main/mcp/README.md"
